@@ -31,7 +31,7 @@ textarea { width: 100%; height: 120px; background: var(--plate); color: var(--di
 <body>
 <div class="wrap">
   <h1>Pair finder</h1>
-  <p>Lists every Astroport pair on Terra with its reserves, deepest first, so pool addresses can be wired into the chart. It only reads from the chain. Expect it to take a minute or two.</p>
+  <p>Lists every pair on the five exchanges that run on Terra, with its reserves, deepest first, so any pool the map has missed stands out. Pools marked Not listed may still be on the map if they are in the Liquidity Alliance. It only reads from the chain. Expect it to take a minute or two.</p>
   <div class="row">
     <button type="button" class="btn" id="go">Find pairs</button>
     <span id="status" role="status">Not started.</span>
@@ -44,7 +44,7 @@ textarea { width: 100%; height: 120px; background: var(--plate); color: var(--di
     <textarea id="out" readonly></textarea>
     <div class="scroll">
       <table>
-        <thead><tr><th>Pair</th><th>Reserves</th><th>Depth in LUNA</th><th>Type</th><th>Address</th></tr></thead>
+        <thead><tr><th>Pair</th><th>Reserves</th><th>Depth in LUNA</th><th>Exchange</th><th>Built-in list</th><th>Address</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>

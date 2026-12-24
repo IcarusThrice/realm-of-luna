@@ -1,5 +1,6 @@
 // Read-only chain access. Works in the browser and in Node 18+ (used by scripts/discover.mjs).
 import { LCD_ENDPOINTS, RPC_ENDPOINTS, KNOWN_ASSETS, RENAMED, LUNA_PRICE_URL, RATE_SOURCES, ERIS_GAUGE, ERIS_STAKING, ERIS_BRIBES, ERIS_ESCROW } from './config.js';
+import { symbolForKey } from './logos.js';
 
 let preferred = 0;
 const assetCache = new Map();
@@ -108,7 +109,8 @@ export async function resolveAsset(info) {
       out.unresolved = true;
     }
   }
-  if (RENAMED[key]) out.symbol = RENAMED[key];
+  // This project's own name wins over whatever the token calls itself.
+  out.symbol = RENAMED[key] || symbolForKey(key) || out.symbol;
   assetCache.set(key, out);
   return out;
 }
@@ -199,7 +201,7 @@ export async function loadMarket(ids) {
 
 // --- The Liquidity Alliance, read from its gauge contract ---------------------------------
 // What a staked asset is never changes, so the answer is remembered between visits.
-const LP_STORE = 'realm-of-luna:lp:v1';
+const LP_STORE = 'realm-of-luna:lp:v2';
 function storedLp() {
   try { return JSON.parse(localStorage.getItem(LP_STORE)) || {}; } catch (err) { return {}; }
 }
@@ -221,6 +223,7 @@ async function resolveGaugeAsset(asset) {
     try {
       const t = (await smart(pair, { pair: {} })).pair_type;
       // Astroport describes pool types as { xyk }, { stable } or { custom: "concentrated" }.
+      if (t && t.custom === 'virtual') throw new Error('a staking hub that describes itself as a pair');
       const astro = t && typeof t === 'object' && ('xyk' in t || 'stable' in t || 'custom' in t);
       const type = astro ? (t.custom || Object.keys(t)[0]) : /constant/i.test(JSON.stringify(t)) ? 'xyk' : 'stable';
       out = { kind: 'pair', pair, type, venue: astro ? 'Astroport' : 'SkeletonSwap' };
@@ -295,7 +298,8 @@ export async function loadStaked(assets) {
     const row = rows[a.gauge + ' ' + a.key];
     if (!row || !(row.raw >= 0)) return;
     const raw = row.raw;
-    out[a.key] = { raw, take: row.take >= 0 ? row.take : null };
+    // An asset can sit in two gauges; its stake is the sum of both.
+    out[a.key] = { raw: raw + (out[a.key] ? out[a.key].raw : 0), take: row.take >= 0 ? row.take : null };
     if (a.kind !== 'single') return;
     const meta = await resolveAsset(infoOf(a.key.startsWith('terra1') ? { cw20: a.key } : { native: a.key }));
     if (meta.unresolved) return; // decimals unknown: leave the amount out, do not guess
@@ -380,17 +384,18 @@ export async function loadEscrow() {
   }
 }
 
-// Exact LUNA value of each liquid-staked token, read from its own contract.
-// Returns { tokenKey: rate }; a token whose contract cannot be read is simply left out.
-export async function knownRates() {
-  const rates = {};
-  await Promise.all(RATE_SOURCES.map(async ({ token, contract }) => {
+// What each staked token redeems for, read from its own contract.
+// Returns { tokenKey: { rate, of } }: one token is worth `rate` of the token `of`. A token
+// whose contract cannot be read is simply left out.
+export async function redeemRates() {
+  const out = {};
+  await Promise.all(RATE_SOURCES.map(async ({ token, contract, of = 'uluna' }) => {
     try {
       const rate = Number((await smart(contract, { state: {} })).exchange_rate);
-      if (rate > 0) rates[token] = rate;
-    } catch (err) { /* fall back to the pool's reserve ratio */ }
+      if (rate > 0) out[token] = { rate, of };
+    } catch (err) { /* fall back to what the pools say */ }
   }));
-  return rates;
+  return out;
 }
 
 export async function lunaUsd() {
@@ -403,16 +408,20 @@ export async function lunaUsd() {
   }
 }
 
-// Page through every pair the Astroport factory knows about.
+// Page through every pair a factory knows about. Some factories cap a page below the limit
+// asked for, so only a page with nothing new ends the list.
 export async function listFactoryPairs(factory, max = 2000) {
+  const seen = new Set();
   const out = [];
   let startAfter;
   while (out.length < max) {
-    const msg = { pairs: { limit: 30 } };
+    const msg = { pairs: { limit: 29 } };
     if (startAfter) msg.pairs.start_after = startAfter;
     const page = (await smart(factory, msg)).pairs || [];
-    out.push(...page);
-    if (page.length < 30) break;
+    const fresh = page.filter((p) => !seen.has(p.contract_addr));
+    for (const p of fresh) seen.add(p.contract_addr);
+    out.push(...fresh);
+    if (!fresh.length) break;
     startAfter = page[page.length - 1].asset_infos;
   }
   return out;

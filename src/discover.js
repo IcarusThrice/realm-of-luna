@@ -1,7 +1,8 @@
 // Lists every Astroport pair with its reserves, deepest first. Read-only.
-import { ASTROPORT_FACTORY, PEGS, ERIS_CONTRACTS, ERIS_GAUGE, PROBE_PATHS } from './config.js';
-import { listFactoryPairs, loadPool, probeContract, rpcSmart, lcdGet } from './chain.js';
+import { FACTORIES, PEGS, USDC_INJ, ERIS_CONTRACTS, ERIS_GAUGE, PROBE_PATHS } from './config.js';
+import { listFactoryPairs, loadPool, redeemRates, probeContract, rpcSmart, lcdGet } from './chain.js';
 import { rankByDepth, formatAmount } from './model.js';
+import { POOLS } from './realm.js';
 
 const $ = (id) => document.getElementById(id);
 const status = (t) => { $('status').textContent = t; };
@@ -9,22 +10,27 @@ const pairType = (t) => (t && t.custom) || Object.keys(t || {})[0] || '';
 
 async function run() {
   $('go').disabled = true;
-  status('Asking the Astroport factory for its pairs...');
-  let pairs;
-  try {
-    pairs = await listFactoryPairs(ASTROPORT_FACTORY);
-  } catch (err) {
-    status('Could not reach the factory: ' + err.message);
-    $('go').disabled = false;
-    return;
+  const pairs = [];
+  const unreached = [];
+  for (const [venue, factory] of Object.entries(FACTORIES)) {
+    status(`Asking ${venue} for its pairs...`);
+    try {
+      pairs.push(...(await listFactoryPairs(factory)).map((p) => ({ ...p, venue })));
+    } catch (err) {
+      unreached.push(venue);
+    }
   }
+  // Astroport has dropped a few pools from its own list that still hold money.
+  const listed = new Set(pairs.map((p) => p.contract_addr));
+  const charted = new Set(POOLS.map((p) => p.pair).filter(Boolean));
+  for (const p of POOLS) if (p.pair && !listed.has(p.pair)) pairs.push({ contract_addr: p.pair, pair_type: { custom: p.type }, venue: p.venue });
 
   const rows = [];
   const failed = [];
   let done = 0;
   const read = async (p, bucket) => {
     try {
-      rows.push({ pair: p.contract_addr, type: pairType(p.pair_type), assets: await loadPool(p.contract_addr) });
+      rows.push({ pair: p.contract_addr, venue: p.venue, type: pairType(p.pair_type), assets: await loadPool(p.contract_addr) });
     } catch (err) {
       bucket.push(p);
     }
@@ -39,7 +45,8 @@ async function run() {
   for (const p of failed) await read(p, stillFailed);
 
   // Depth is measured from native LUNA, so look-alike tokens cannot inflate it.
-  const { ranked } = rankByDepth(rows, { pegs: PEGS, floor: 100 });
+  const known = Object.fromEntries(Object.entries(await redeemRates()).filter(([, x]) => x.of === 'uluna').map(([k, x]) => [k, x.rate]));
+  const { ranked } = rankByDepth(rows, { pegs: PEGS, known, first: USDC_INJ, floor: 100 });
   const shown = ranked.filter((r) => r.depth >= 500);
   const body = $('rows');
   body.textContent = '';
@@ -49,25 +56,28 @@ async function run() {
       r.assets.map((a) => a.symbol).join(' · '),
       r.assets.map((a) => `${formatAmount(a.amount)} ${a.symbol}`).join(' + '),
       formatAmount(r.depth),
-      r.type,
+      `${r.venue} ${r.type}`,
+      charted.has(r.pair) ? 'Listed' : 'Not listed',
       r.pair,
     ];
     cells.forEach((text, i) => {
       const td = document.createElement('td');
       td.textContent = text;
-      if (i === 4) td.className = 'addr';
+      if (i === 5) td.className = 'addr';
       tr.appendChild(td);
     });
     body.appendChild(tr);
   }
   $('out').value = JSON.stringify(shown.slice(0, 200).map((r) => ({
     pair: r.pair,
+    venue: r.venue,
+    listed: charted.has(r.pair),
     type: r.type,
     depthLuna: Math.round(r.depth),
     assets: r.assets.map((a) => ({ symbol: a.symbol, key: a.key, amount: Number(a.amount.toPrecision(8)) })),
   })));
   $('results').hidden = false;
-  status(`${pairs.length} pairs listed, ${shown.length} hold at least 500 LUNA of depth, ${stillFailed.length} could not be read.`);
+  status(`${pairs.length} pairs listed, ${shown.length} hold at least 500 LUNA of depth, ${stillFailed.length} could not be read.${unreached.length ? ` No answer from ${unreached.join(', ')}.` : ''}`);
   $('go').disabled = false;
 }
 

@@ -2,7 +2,7 @@
 // All text that comes from the chain or the forum is set as text, never as markup.
 import { ERIS_LIQUIDITY_HUB, ERIS_CONNECTORS, PEGS, USDC_INJ } from './config.js';
 import { TOKENS, UNKNOWN_TOKEN, SECTORS, POOLS, ALLIANCE, OUTER } from './realm.js';
-import { loadLive, loadAlliance, loadStaked, loadTribute, loadEmission, loadTokenFacts, loadQuotes, loadMarket, loadValidators, loadProposals, loadForum, lunaUsd, knownRates } from './chain.js';
+import { loadLive, loadAlliance, loadStaked, loadTribute, loadEmission, loadTokenFacts, loadQuotes, loadMarket, loadValidators, loadProposals, loadForum, lunaUsd, redeemRates } from './chain.js';
 import { buildSystems, mergeAlliance, stakesFor, gaugeEmission, tokenIndex, gapFlag, priceGaps, formatCountdown, formatAmount, formatMass, pairName } from './model.js';
 import { ZONES, PLACES, PLACE_ORBIT, APPS, EXCHANGES, NFTS, CHECKED, FORUM, buildWorlds, layoutWorlds, splitPools, rankValidators, cleanTopics } from './worlds.js';
 import { TOPICS, COPIED } from './forum-copy.js';
@@ -19,7 +19,7 @@ const POOL_TYPES = { xyk: 'standard pool', concentrated: 'concentrated pool', st
 let systems = [];          // every pool and stake, with its data
 let tokens = {};           // every token seen, by key
 let planets = [];          // one per coin; planets[0] is LUNA, the Moon
-let small = 0;             // unnamed tokens with too little in pools to earn a planet
+let small = [];            // tokens with too little in pools to earn a planet
 let bonded = null;         // LUNA staked, by the chain's own total
 let quoted = false, quoteCount = 0, voted = true, settled = false;
 let market = null;         // outside prices by CoinGecko id, or null until asked
@@ -174,7 +174,7 @@ function row({ title, right, sub, on, href, mark }) {
   return href ? h('a', { class: 'row' + (mark ? ' mark-row' : ''), href, target: '_blank', rel: 'noopener' }, ...kids) : h('button', { type: 'button', class: 'row' + (mark ? ' mark-row' : ''), on }, ...kids);
 }
 const poolRow = (s) => row({
-  title: pairName(s), right: s.live ? formatMass(s.value, s.unit) : settled ? 'Not read' : '\u2026',
+  title: pairName(s), right: s.live ? formatMass(s.value, s.unit) : s.amounts ? `${formatAmount(s.amounts[0].amount)}` : settled ? 'Not read' : '\u2026',
   sub: [s.kind === 'single' ? 'Staked on its own' : s.venue, !s.outer && s.stakedShare > 0 && s.kind !== 'single' && `${percent(s.stakedShare)} staked in the Alliance`].filter(Boolean).join(' \u00b7 '),
   on: () => openPool(s.id),
 });
@@ -207,7 +207,7 @@ function homePage() {
       Object.entries(ZONES).map(([key, z]) => {
         const list = planets.filter((p) => !p.moon && p.zone === key);
         return list.length ? [h('h4', {}, z.name), h('div', { class: 'chips' }, list.map((p) => chip(p.id, p.name, logoOf(p))))] : null;
-      })), small > 0 && h('p', { class: 'about small' }, `${count(small, 'tiny token')} with under $500 in pools ${small === 1 ? 'is' : 'are'} left off the map.`)),
+      })), settled && small.length > 0 && h('details', { class: 'fold' }, h('summary', {}, `${count(small.length, 'more token')}, too small for a planet`), h('p', { class: 'about small' }, 'Each has under $500 in pools. They are listed so nobody is forgotten.'), small.map((p) => row({ title: p.name, right: p.live ? formatMass(p.value, unit()) : 'No price', sub: p.pools.map((s) => `${pairName(s)} on ${s.venue}`).join(', '), on: () => openPool(p.pools[0].id) })))),
     section('Price gaps', h('p', { class: 'about' }, !quoted ? 'Waiting for quotes from the pools.'
       : !quoteCount ? 'The pools could not be asked for quotes just now. Reload to try again.'
       : gaps.length ? 'These pools price a coin differently from the rest, by more than fees explain. It can be a real gap or an error, and it is not a promise of profit.'
@@ -215,12 +215,13 @@ function homePage() {
     gaps.slice(0, 6).map((g) => row({ title: `${g.symbol} in ${g.name}`, right: signed(g.gap), sub: `${money(g.implied, g.unit)} here \u00b7 pool holds ${formatMass(g.depth, g.unit)}`, on: () => openPool(g.id) }))),
     h('details', { class: 'fold' }, h('summary', {}, 'How to read the map'), h('dl', { class: 'key' }, [
       ['Planet', 'One coin, with every version of it inside. USDC reached Terra by three bridges, but it is one planet.'],
+      ['Pools', 'Every pool holding $50 or more on the five exchanges that run on Terra, plus everything in the Alliance. Last checked against the chain on ' + CHECKED + '.'],
       ['The Moon', "LUNA, Terra's own coin."],
       ['Lane', 'The pools that trade two coins against each other. Thicker means more money.'],
       ['Ringed planet', 'A place, not a coin: the forum, validators, exchanges, apps and NFTs.'],
       ['Hollow planet', 'Not read from the chain yet, or it could not be.'],
       ['Alliance', 'The Terra Liquidity Alliance, which pays LUNA rewards to people who stake their pool shares through Eris.'],
-      ['Prices', luna && luna.unit === 'USD' ? 'Worked out from the pools on Terra, taking one USDC as one dollar.' : 'Worked out from the pools on Terra.'],
+      ['Prices', luna && luna.unit === 'USD' ? 'What the pools on Terra pay for a small trade, taking one USDC from Injective as one dollar.' : 'Worked out from the pools on Terra.'],
     ].flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]))),
     h('p', { class: 'note' }, 'This site only reads public data. It never asks for a wallet. Nothing here is financial advice. ', h('a', { href: '/discover' }, 'Pair finder')),
   ];
@@ -233,7 +234,8 @@ function planetPage(id) {
   const { shown, hidden } = splitPools(p.pools);
   const facts = h('dl', { class: 'stats' },
     stat('Price', priced ? (p.forms.length > 1 ? `For ${f.symbol}, from pools on Terra` : 'From pools on Terra') : null, priced ? money(t.price, t.unit) : settled ? 'No price' : '\u2026'),
-    stat('In pools', `Across ${count(p.pools.length, 'pool')} on this map`, p.live ? formatMass(p.value, unit()) : settled ? 'Not read' : '\u2026'));
+    stat('In pools', `Across ${count(p.pools.filter((s) => s.kind !== 'single').length, 'pool')} on this map`, p.live ? formatMass(p.value, unit()) : settled ? 'Not read' : '\u2026'));
+  if (t && t.redeem && t.price != null) facts.append(stat('Redeems for', `${t.redeem.of === 'uluna' ? t.redeem.rate.toFixed(3) + ' LUNA' : 'What it is backed by'}, by its own contract, after an unstaking wait of about three weeks`, money(t.redeem.price, t.unit)));
   if (f && f.key && p.forms.length === 1) {
     const supply = stat('On Terra', f.key.startsWith('ibc/') ? 'Brought here from another chain' : 'All that exists', '\u2026');
     facts.append(supply);
@@ -312,7 +314,7 @@ function poolPage(id) {
     leave,
     head({ eyebrow: single ? 'Staked on its own' : `${s.venue} ${POOL_TYPES[s.type] || 'pool'}`, name: pairName(s), about: single ? 'A single coin staked in the Alliance, with no pool.' : 'People put both coins in. Traders swap one for the other and pay a small fee.' }),
     h('dl', { class: 'stats' },
-      stat(single ? 'Staked' : 'In the pool', held, s.live ? formatMass(s.value, s.unit) : settled ? 'Not read' : '\u2026'),
+      stat(single ? 'Staked' : 'In the pool', held, s.live ? formatMass(s.value, s.unit) : s.amounts ? 'No price' : settled ? 'Not read' : '\u2026'),
       s.quote && stat('Trading fee', 'Taken from each swap', percent(s.quote.fee)),
       inside && !single && stat('Staked in the Alliance', 'The part of the pool that can earn LUNA rewards', s.stakedShare != null ? `${percent(s.stakedShare)}${s.staked != null ? ` (${formatMass(s.staked, s.unit)})` : ''}` : 'Not read'),
       inside && stat('Votes', voted ? `Share of the ${SECTORS[s.sector].gauge} group's votes this week` : 'The Alliance contract shows no votes for this week', voteText),
@@ -366,7 +368,7 @@ function placePage(id) {
         const pools = systems.filter((s) => s.kind === 'pair' && s.venue === x.venue).sort((a, b) => (b.value || 0) - (a.value || 0));
         const live = pools.filter((s) => s.live);
         return section(x.venue, h('p', { class: 'about' }, `${x.about} ${live.length ? `${count(live.length, 'pool')} on this map, holding ${formatMass(live.reduce((t, s) => t + s.value, 0), unit())}.` : settled ? 'None of its pools could be read just now.' : ''}`),
-          live.slice(0, 5).map(poolRow), h('div', { class: 'acts' }, link(x.url, `Open ${x.venue}`)));
+          live.slice(0, 5).map(poolRow), x.url && h('div', { class: 'acts' }, link(x.url, `Open ${x.venue}`)));
       })];
   }
   const cards = place.id === 'nfts' ? NFTS : APPS;
@@ -436,12 +438,12 @@ loadForum().then((t) => { topicsLive = !!t; topics = cleanTopics(t || TOPICS); r
   } catch (err) {
     console.warn('Realm of Luna: the gauges could not be read, using the built-in list.', err);
   }
-  const [{ live, supply, raw, errors }, staked, tributes, chainPay, price, known] = await Promise.all([loadLive(pools), loadStaked(gaugeAssets), loadTribute(), loadEmission(), lunaUsd(), knownRates()]);
+  const [{ live, supply, raw, errors }, staked, tributes, chainPay, price, redeem] = await Promise.all([loadLive(pools), loadStaked(gaugeAssets), loadTribute(), loadEmission(), lunaUsd(), redeemRates()]);
   const emission = chainPay ? gaugeEmission({ ...chainPay, connectors: ERIS_CONNECTORS }) : {};
   if (errors.length) console.warn('Realm of Luna: some pools could not be read.', errors);
   settled = true;
   if (!Object.keys(live).length) { quoted = true; refresh(buildSystems(pools)); return; }
-  const opts = { pegs: PEGS, known, usdKey: USDC_INJ, lunaUsd: price, stakes: stakesFor(pools, staked, supply), tributes, emission };
+  const opts = { pegs: PEGS, redeem, usdKey: USDC_INJ, lunaUsd: price, stakes: stakesFor(pools, staked, supply), tributes, emission };
   refresh(buildSystems(pools, live, opts));
   // Second pass, in the background: ask each pool what a small trade really pays, and ask
   // DefiLlama for outside prices.

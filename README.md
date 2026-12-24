@@ -48,7 +48,7 @@ Any static host works. On Cloudflare Pages: connect this repo, leave the build c
 
 ## Add pools
 
-Open `/discover` on the deployed site (or run `npm run discover`). It lists every Astroport pair with its reserves, deepest first. Add an entry to `ALLIANCE` or `OUTER` in `src/realm.js` with the pair address and pool type. Name any new bridged token in `KNOWN_ASSETS` in `src/config.js`, or a contract token in `src/logos.js`, then add it to a planet in `PLANETS` in `src/worlds.js`.
+Open `/discover` on the deployed site (or run `npm run discover`). It lists every pair on the five exchange factories in `FACTORIES` (`src/config.js`) with its reserves, deepest first, and says which are missing from the built-in list. (`npm run discover` covers Astroport only.) Add an entry to `ALLIANCE` or `OUTER` in `src/realm.js` with the pair address and pool type. Name any new bridged token in `KNOWN_ASSETS` in `src/config.js`, or a contract token in `src/logos.js`, then add it to a planet in `PLANETS` in `src/worlds.js`.
 
 ## Layout
 
@@ -75,3 +75,13 @@ npm test
 ## Logos
 
 The files in `assets/tokens/` are each project's own mark, taken from the [Cosmos chain registry](https://github.com/cosmos/chain-registry) and resized to 256 px. They remain the property of their projects and are used here only to identify the tokens. To change how a token looks, replace its file. To add one, add a 256 px square PNG and a line in `src/logos.js`.
+
+## How the numbers are checked
+
+Last full audit: 24 December 2026.
+
+- Every pool on all five exchange factories was read. The map lists each one holding $50 or more, plus everything in the Alliance.
+- Reserves come from each pool contract. For 47 pools they were compared with the balances the contracts really hold, and all matched.
+- Bridged tokens in `KNOWN_ASSETS` were traced to their home chain, and none has more in pools than exists on Terra.
+- A price is what the deepest pool pays for a small trade. A staked token also shows what its own contract redeems it for.
+- A pool in two gauges counts once.

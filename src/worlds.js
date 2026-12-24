@@ -22,15 +22,16 @@ export const PLANETS = [
   { name: 'arbLUNA', zone: 'staked', symbols: ['arbLUNA'] },
   { name: 'LunaX', zone: 'staked', symbols: ['LunaX'] },
   { name: 'USDT', zone: 'money', symbols: ['USDT', 'USDT.axl'], about: "Tether's US dollar stablecoin." },
-  { name: 'USDC', zone: 'money', symbols: ['USDC.inj', 'USDC.noble', 'USDC.axl'], about: "Circle's US dollar stablecoin. It reached Terra by three different roads, so there are three versions." },
+  { name: 'USDC', zone: 'money', symbols: ['USDC.inj', 'USDC.noble', 'USDC.axl', 'USDC.creda.a'], about: "Circle's US dollar stablecoin. It reached Terra by three different roads, so there are several versions." },
   { name: 'EURe', zone: 'money', symbols: ['EURe'] },
   { name: 'SOLID', zone: 'money', symbols: ['SOLID'] },
-  { name: 'wBTC', zone: 'big', symbols: ['wBTC.atom', 'wBTC.axl', 'wBTC.creda.a'], about: 'Bitcoin, wrapped so it can live on Terra.' },
+  { name: 'wBTC', zone: 'big', symbols: ['wBTC.atom', 'wBTC.axl', 'wBTC.osmo', 'wBTC.creda.a'], about: 'Bitcoin, wrapped so it can live on Terra.' },
   { name: 'PAXG', zone: 'big', symbols: ['PAXG'] },
   { name: 'ATOM', zone: 'big', symbols: ['ATOM', 'dATOM', 'stATOM'], about: 'The native coin of the Cosmos Hub, with two staked versions.' },
   { name: 'INJ', zone: 'big', symbols: ['INJ'] },
-  { name: 'ETH', zone: 'big', symbols: ['wstETH', 'wETH.axl'], about: 'Ether from Ethereum, in a staked and a plain version.' },
-  { name: 'ASTRO', zone: 'local', symbols: ['ASTRO', 'ASTRO.terra', 'ASTRO.cw20', 'xASTRO'], about: 'The token of Astroport, the exchange most of these pools run on. Its versions trade at very different prices, so check which one you hold.' },
+  { name: 'ETH', zone: 'big', symbols: ['wstETH', 'wETH.axl', 'wETH.wh'], about: 'Ether from Ethereum, in a staked and a plain version.' },
+  { name: 'WHALE', zone: 'big', symbols: ['WHALE', 'ampWHALE', 'boneWHALE'], about: 'The token of White Whale, with two staked versions. Its contracts still run the SkeletonSwap pools.' },
+  { name: 'ASTRO', zone: 'local', symbols: ['ASTRO', 'ASTRO.terra', 'ASTRO.cw20', 'xASTRO', 'xASTRO.ntrn'], about: 'The token of Astroport, the exchange most of these pools run on. Its versions trade at very different prices, so check which one you hold.' },
   { name: 'DEEPSTATE', zone: 'local', symbols: ['DEEPSTATE'] },
   { name: 'CAPA', zone: 'local', symbols: ['CAPA', 'ampCAPA'], about: 'The governance token of Capapult, the protocol behind SOLID.' },
   { name: 'FUEL', zone: 'local', symbols: ['FUEL'] },
@@ -77,7 +78,7 @@ export function planetIdFor(key, symbol) {
 // version seen: symbol, key, token), pools (deepest first), value (what it holds across
 // pools), live. A lane joins two different planets once, however many pools they share.
 // A token this project has not named needs `floor` held in pools to earn a planet (the figure
-// is in dollars, or LUNA when no dollar price is known). `small` counts the ones left off.
+// is in dollars, or LUNA when no dollar price is known). `small` lists the ones left off, biggest first.
 export const PLANET_FLOOR = { USD: 500, LUNA: 20000 };
 export function buildWorlds(systems, tokens = {}, floor = PLANET_FLOOR) {
   const planets = new Map();
@@ -97,9 +98,9 @@ export function buildWorlds(systems, tokens = {}, floor = PLANET_FLOOR) {
       if (!sym || (!key && /^(Pool |Unread)/.test(sym))) continue; // nothing is known about it yet
       const id = planetIdFor(key, sym);
       if (!id) continue;
-      const p = ensure(id, sym);
-      ends.push(id);
       const name = ownName(key, sym) || sym;
+      const p = ensure(id, name);
+      ends.push(id);
       let f = p.forms.find((x) => (key && x.key ? x.key === key : x.symbol === name));
       if (!f) { f = { symbol: name, key: null, token: null }; p.forms.push(f); }
       if (key) { f.key = key; f.token = tokens[key] || null; }
@@ -118,19 +119,19 @@ export function buildWorlds(systems, tokens = {}, floor = PLANET_FLOOR) {
     const rank = (f) => { const i = own ? own.symbols.indexOf(f.symbol) : 0; return i < 0 ? 99 : i; };
     p.forms.sort((a, b) => rank(a) - rank(b));
     p.pools.sort((a, b) => (b.value || 0) - (a.value || 0));
-    for (const f of p.forms) if (f.token) { p.value += f.token.value; if (f.token.price != null) p.live = true; }
+    for (const f of p.forms) if (f.token) { p.value += f.token.pooled ?? f.token.value; if (f.token.price != null) p.live = true; }
   }
   const unit = (systems.find((s) => s.live) || { unit: 'USD' }).unit;
   const all = Array.from(planets.values());
-  const kept = all.filter((p) => !p.id.startsWith('key:') || p.value >= floor[unit]);
+  const kept = all.filter((p) => !/^(key|name):/.test(p.id) || p.value >= floor[unit]);
   const ids = new Set(kept.map((p) => p.id));
-  return { planets: kept, small: all.length - kept.length, lanes: Array.from(lanes.values()).filter((l) => ids.has(l.from) && ids.has(l.to)) };
+  return { planets: kept, small: all.filter((p) => !ids.has(p.id)).sort((a, b) => b.value - a.value), lanes: Array.from(lanes.values()).filter((l) => ids.has(l.from) && ids.has(l.to)) };
 }
 
 // Put every planet in its zone. Positions depend only on the lists above, never on live
 // numbers, so the map looks the same each visit. Size follows value held in pools.
 const RINGS = [6.8, 12.6, 9.7];
-const FIRST_RING = { staked: 0, money: 1, big: 0, local: 2 }; // the combination that keeps planets furthest apart
+const FIRST_RING = { staked: 2, money: 1, big: 0, local: 1 }; // the combination that keeps planets furthest apart
 const LIFT = [0.5, 1.5, 0.95, 1.9, 0.7];
 export function layoutWorlds(planets) {
   const order = (p) => { const i = PLANETS.findIndex((x) => x.name === p.id); return i < 0 ? 999 : i; };
@@ -185,7 +186,10 @@ export const APPS = [
 ];
 export const EXCHANGES = [
   { venue: 'Astroport', url: 'https://app.astroport.fi', about: "Terra's main exchange." },
-  { venue: 'SkeletonSwap', url: 'https://skeletonswap.backbonelabs.io/terra/swap', about: "BackBone Labs' exchange." },
+  { venue: 'SkeletonSwap', url: 'https://skeletonswap.backbonelabs.io/terra/swap', about: "BackBone Labs' exchange, on pools built with White Whale's contracts." },
+  { venue: 'Terraswap', url: 'https://app.terraswap.io', about: "One of Terra's first exchanges, still open." },
+  { venue: 'Phoenix', url: null, about: 'Its site has closed. The pools are still on the chain.' },
+  { venue: 'Ura', url: null, about: 'Its site has closed. The pools are still on the chain.' },
 ];
 export const NFTS = [
   { name: 'Openfields NFT', url: 'https://nft.openfields.app/', about: 'A marketplace for collections on Terra. It used to be called Atrium.' },

@@ -5,8 +5,8 @@
 // pool types come from the pair finder at /discover. At run time the chart reads the
 // real list from the Eris gauge contract; this copy lends ids, token order and crown
 // marks to matching pools, and stands in if the gauge cannot be read.
-// OUTER is every other Astroport pool the finder saw with roughly $1,000 or more of
-// depth and a price path through real liquidity. Look-alike tokens are left out.
+// OUTER is every other pool the finder saw, on any exchange, with $50 or more in it.
+// Look-alike tokens are left out.
 // Crown marks: pools named as holding chain-owned liquidity (Terra proposal 4844 and
 // Phoenix's treasury posts).
 
@@ -16,7 +16,7 @@ export const TOKENS = {
   ATOM: '#8f93c8', dATOM: '#a6a9d9', stATOM: '#b3a2d6', INJ: '#39c6d9', PAXG: '#c9b037', 'wBTC.atom': '#d9772a', 'wBTC.creda.a': '#e08b45',
   wstETH: '#7fb2e5', 'wETH.axl': '#9aa7c7',
   ASTRO: '#7a6fe0', 'ASTRO.cw20': '#9388e6', xASTRO: '#5f55c9', CAPA: '#b58ad6', ampCAPA: '#9b74c4', FUEL: '#4fb7e6', ROAR: '#e3c93f', ampROAR: '#c9564f',
-  VKR: '#58c98b', DEEPSTATE: '#b3392f', PAWS: '#c98a5a', 'ASTRO.terra': '#7a6fe0', 'wBTC.axl': '#d9772a',
+  VKR: '#58c98b', DEEPSTATE: '#b3392f', PAWS: '#c98a5a', 'ASTRO.terra': '#7a6fe0', 'wBTC.axl': '#d9772a', WHALE: '#5f9fb8', ampWHALE: '#5f9fb8', boneWHALE: '#5f9fb8',
 };
 export const UNKNOWN_TOKEN = '#b8bdd0';
 
@@ -85,6 +85,36 @@ export const OUTER = [
   { id: 'out-luna-astro-cw20', a: 'LUNA', b: 'ASTRO.cw20', sector: null, kind: 'pair', venue: 'Astroport', type: 'concentrated', crown: false, outer: true, pair: 'terra1vl6vdefwpznm87d8tmcxaqn7mjtqlvyn4a485x6ux54lnusx8eespp0569' },
   { id: 'out-luna-wbtc-axl', a: 'LUNA', b: 'wBTC.axl', sector: null, kind: 'pair', venue: 'Astroport', type: 'concentrated', crown: false, outer: true, pair: 'terra1afkvgc0mxfqakqlaqpxdgy58n79x4r239q3tucxmrsqvqk7ce3ksnctxfu' },
   { id: 'out-luna-deepstate', a: 'LUNA', b: 'DEEPSTATE', sector: null, kind: 'pair', venue: 'Astroport', type: 'concentrated', crown: false, outer: true, pair: 'terra10d6n08rxjyv4tjw37set48czzj766zkrc3lpl5gd9qhqv7pdc7zs8lq77c' },
+  // Added 24 December 2026 from an audit of all five exchange factories: every other pool then
+  // holding $50 or more. A pool pairing LUNA with a token that calls itself USDT is left out.
+  { id: 'out-terraswap-usdc-axl-usdt-axl', a: 'USDC.axl', b: 'USDT.axl', sector: null, kind: 'pair', venue: 'Terraswap', type: 'xyk', crown: false, outer: true, pair: 'terra1req03gy0eyeeg9e7nwjyn0pct6hdqtphy837j784492l4hcsh0vqx2n8az' },
+  { id: 'out-terraswap-luna-usdc-axl', a: 'LUNA', b: 'USDC.axl', sector: null, kind: 'pair', venue: 'Terraswap', type: 'xyk', crown: false, outer: true, pair: 'terra1zrs8p04zctj0a0f9azakwwennrqfrkh3l6zkttz9x89e7vehjzmqzg8v7n' },
+  { id: 'out-terraswap-luna-usdt-axl', a: 'LUNA', b: 'USDT.axl', sector: null, kind: 'pair', venue: 'Terraswap', type: 'xyk', crown: false, outer: true, pair: 'terra1u3wd9gu7weezw6vwfaaa4q589zjlazg6wt6gyer3lc42tgqrpggqv90c2c' },
+  { id: 'out-phoenix-usdc-axl-usdt-axl', a: 'USDC.axl', b: 'USDT.axl', sector: null, kind: 'pair', venue: 'Phoenix', type: 'stable', crown: false, outer: true, pair: 'terra1dm2jkvxqwgnez8llnut46837ky29rvzxy9kl69kqh30r78qdj8rs4rksl8' },
+  { id: 'out-terraswap-luna-ampluna', a: 'LUNA', b: 'ampLUNA', sector: null, kind: 'pair', venue: 'Terraswap', type: 'xyk', crown: false, outer: true, pair: 'terra1ccxwgew8aup6fysd7eafjzjz6hw89n40h273sgu3pl4lxrajnk5st2hvfh' },
+  { id: 'out-ura-luna-usdc-axl', a: 'LUNA', b: 'USDC.axl', sector: null, kind: 'pair', venue: 'Ura', type: null, crown: false, outer: true, pair: 'terra16h3ygvm2te22q5a5nntd9u5yk0mextd7tlvxq8hw3ryyc3ps30dq4l5xhw' },
+  { id: 'out-skeletonswap-whale-roar', a: 'WHALE', b: 'ROAR', sector: null, kind: 'pair', venue: 'SkeletonSwap', type: 'xyk', crown: false, outer: true, pair: 'terra1g8clplgv3ah405qjrf9yhkgur9zqlqayt8ftrvkuzsm5am7pr9ls7s26rx' },
+  { id: 'out-phoenix-lunax-usdc-axl', a: 'LunaX', b: 'USDC.axl', sector: null, kind: 'pair', venue: 'Phoenix', type: 'xyk', crown: false, outer: true, pair: 'terra1728806n8mgr3n25dwhnmlvgvkfqv9pfnjsqtdzqzk8xpr4h4rnnsttthnw' },
+  { id: 'out-terraswap-luna-lunax', a: 'LUNA', b: 'LunaX', sector: null, kind: 'pair', venue: 'Terraswap', type: 'xyk', crown: false, outer: true, pair: 'terra1h3wqh8fdsd8rr6rlz3yfp9sm8849wrec8vqsmkwksx0ndkqaxkjqellq28' },
+  { id: 'out-skeletonswap-whale-usdc-axl', a: 'WHALE', b: 'USDC.axl', sector: null, kind: 'pair', venue: 'SkeletonSwap', type: 'xyk', crown: false, outer: true, pair: 'terra1qdu4g5zxxtmwsd95v8vjslq5874nkcull7ejycm0gy2v7p5qc67qenkf8t' },
+  { id: 'out-phoenix-luna-usdc-axl', a: 'LUNA', b: 'USDC.axl', sector: null, kind: 'pair', venue: 'Phoenix', type: 'xyk', crown: false, outer: true, pair: 'terra190alph3r79rm2ypefamglwk53ln2qr3ud09sa3mnxexxf0p8xv3qzume3r' },
+  { id: 'out-ura-usdc-axl-solid', a: 'USDC.axl', b: 'SOLID', sector: null, kind: 'pair', venue: 'Ura', type: null, crown: false, outer: true, pair: 'terra1kdguryq2dtdhwsu4l93pkmc8uwj8l9d2s9gyrkwh3nkpgj663p6s0zc3ym' },
+  { id: 'out-terraswap-luna-steak', a: 'LUNA', b: 'STEAK', sector: null, kind: 'pair', venue: 'Terraswap', type: 'xyk', crown: false, outer: true, pair: 'terra1zdpq84j8ex29wz9tmygqtftplrw87x8wmuyfh0rsy60uq7nadtsq5pjr7y' },
+  { id: 'out-astroport-luna-gugu', a: 'LUNA', b: 'GUGU', sector: null, kind: 'pair', venue: 'Astroport', type: 'xyk', crown: false, outer: true, pair: 'terra1f5jc62slp4phq297z3w3n39juw65u3hyz39qdn2xtehyk46taz3sr7zdl6' },
+  { id: 'out-astroport-luna-cluna', a: 'LUNA', b: 'CLUNA', sector: null, kind: 'pair', venue: 'Astroport', type: 'stable', crown: false, outer: true, pair: 'terra1pxm9qtnrchzy90d99clpa0rkx8fyztlc67wt5t999pc8yvsrx90snpfe4v' },
+  { id: 'out-phoenix-luna-lunax', a: 'LUNA', b: 'LunaX', sector: null, kind: 'pair', venue: 'Phoenix', type: 'stable', crown: false, outer: true, pair: 'terra1z7705t2p5p6rel93fd7zrsh8a4luxyxz88a4zkmlctwf38yh520qt949n8' },
+  { id: 'out-phoenix-luna-usdt-axl', a: 'LUNA', b: 'USDT.axl', sector: null, kind: 'pair', venue: 'Phoenix', type: 'xyk', crown: false, outer: true, pair: 'terra1gwnwqdwz7taadacdw45q7kwz3q7h0hfrc4f3xpxas4j869tqexxsxze6gz' },
+  { id: 'out-ura-luna-capa', a: 'LUNA', b: 'CAPA', sector: null, kind: 'pair', venue: 'Ura', type: null, crown: false, outer: true, pair: 'terra1795h3w5y0zkxengytp44gr2k89ttw34v2htd47fe8n6znan3ks2qeydp9w' },
+  { id: 'out-astroport-wbtc-axl-roar', a: 'wBTC.axl', b: 'ROAR', sector: null, kind: 'pair', venue: 'Astroport', type: 'xyk', crown: false, outer: true, pair: 'terra1rfcczwce94eg4vhgdqxxu3tm36krlkml5jqduky6ht07czzlw7aql7686y' },
+  { id: 'out-skeletonswap-luna-usdc-axl', a: 'LUNA', b: 'USDC.axl', sector: null, kind: 'pair', venue: 'SkeletonSwap', type: 'xyk', crown: false, outer: true, pair: 'terra1ck8nkz35sa8mmqez3lqrm77vh36n2gd2f0dxjde4uemkwsjt22pqgk49zj' },
+  { id: 'out-astroport-luna-drogo', a: 'LUNA', b: 'DROGO', sector: null, kind: 'pair', venue: 'Astroport', type: 'xyk', crown: false, outer: true, pair: 'terra1syndrvvxshz3getn4r732ywqruf985v20rgl8qe3qy8cdeyt6fqsqlsxja' },
+  { id: 'out-astroport-lat-solid', a: 'LAT', b: 'SOLID', sector: null, kind: 'pair', venue: 'Astroport', type: 'xyk', crown: false, outer: true, pair: 'terra1wx8zx5plpmpf00u4mavlt8s04x473rc0drrgc6ym6x5cf8dxy0lqd7gt5d' },
+  { id: 'out-ura-luna-wbtc-axl', a: 'LUNA', b: 'wBTC.axl', sector: null, kind: 'pair', venue: 'Ura', type: null, crown: false, outer: true, pair: 'terra1cwa85gvdgvcht24w6uk08wgmh7cnty7vxa8sxgdn9qyzae8yhppqxk6r8j' },
+  { id: 'out-ura-luna-ura', a: 'LUNA', b: 'URA', sector: null, kind: 'pair', venue: 'Ura', type: null, crown: false, outer: true, pair: 'terra1vp74rtfcnx0gvugr7vfk4q2jqgumkvzhged8kssvn4zdd2mntlxs0sam3h' },
+  { id: 'out-astroport-astro-cw20-cluck', a: 'ASTRO.cw20', b: 'cluck', sector: null, kind: 'pair', venue: 'Astroport', type: 'xyk', crown: false, outer: true, pair: 'terra1t63z46cuvvfnx4l6t7wegm4zn0cvs79htlf72ghy32m9x2tvtwtq36884d' },
+  { id: 'out-astroport-luna-xastro', a: 'LUNA', b: 'xASTRO', sector: null, kind: 'pair', venue: 'Astroport', type: 'xyk', crown: false, outer: true, pair: 'terra10xergcw3a994882ra9gpefjwc9wupzpvdck8cemxgc5p6cg5scvqgjkuax' },
+  { id: 'out-ura-luna-dydx', a: 'LUNA', b: 'DYDX', sector: null, kind: 'pair', venue: 'Ura', type: null, crown: false, outer: true, pair: 'terra18rzk48m5zxu8ewwemla4w76aczlzhmc55hmrvslzqr38g7tyxjns5tgc2h' },
+  { id: 'out-astroport-bmos-usdc-axl', a: 'BMOS', b: 'USDC.axl', sector: null, kind: 'pair', venue: 'Astroport', type: 'xyk', crown: false, outer: true, pair: 'terra1er4zgsgv6uj5gqw8y3630pyfar4ctgmetv34ak90n0adqcpv0gwsxlj37l' },
 ];
 
 // The short list: what a first-time visitor sees before choosing to see everything.

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { PLANETS, EXCHANGES } from '../src/worlds.js';
 import { priceByKey, rankByDepth, buildSystems, mergeAlliance, stakesFor, tokenIndex, gapFlag, priceGaps, layout, nextCycle, formatCountdown, formatMass, pairName, PLATE_RADIUS } from '../src/model.js';
 import { smartPath, encodeSmartQuery, decodeSmartResponse } from '../src/chain.js';
 import { POOLS, ALLIANCE, OUTER, SECTORS, TOKENS } from '../src/realm.js';
@@ -104,7 +105,7 @@ test('the curated lists are well formed', () => {
   assert.equal(ALLIANCE.length, 24);
   assert.deepEqual(Object.fromEntries(Object.keys(SECTORS).map((k) => [k, ALLIANCE.filter((p) => p.sector === k).length])), { stable: 3, project: 8, bluechip: 6, single: 7 });
   const withPair = POOLS.filter((p) => p.pair);
-  assert.ok(withPair.every((p) => /^terra1[a-z0-9]{58}$/.test(p.pair) && p.type), 'pair addresses and types');
+  assert.ok(withPair.every((p) => /^terra1[a-z0-9]{58}$/.test(p.pair) && (p.type || p.venue === 'Ura')), 'pair addresses and types');
   assert.equal(new Set(withPair.map((p) => p.pair)).size, withPair.length);
   assert.equal(new Set(POOLS.map((p) => p.id)).size, POOLS.length);
   assert.ok(OUTER.every((p) => p.outer && p.pair && p.sector === null));
@@ -112,7 +113,8 @@ test('the curated lists are well formed', () => {
   assert.equal(new Set(PEGS.flat()).size, PEGS.flat().length);
   assert.ok(PEGS.flat().every((k) => KNOWN_ASSETS[k]));
   const symbols = POOLS.flatMap((p) => [p.a, p.b]).filter(Boolean);
-  assert.deepEqual(symbols.filter((s) => !TOKENS[s]), [], 'every curated token has a colour');
+  assert.deepEqual([...new Set(symbols)].filter((s) => !TOKENS[s] && PLANETS.some((p) => p.symbols.includes(s))), [], 'every token with a planet has a colour');
+  assert.ok(POOLS.every((p) => p.kind === 'single' || EXCHANGES.some((x) => x.venue === p.venue)), 'every exchange is on the exchanges page');
   const sweep = Object.values(SECTORS).reduce((t, s) => t + s.span, 0);
   assert.equal(sweep, 360);
 });
@@ -325,8 +327,8 @@ test('tokens are gathered across every system that holds them', () => {
   const systems = buildSystems(pools, live, { stakes, lunaUsd: 0.5 });
   const x = systems.find((s) => s.id === 'x');
   assert.deepEqual(x.parts, [
-    { key: 'uluna', symbol: 'LUNA', amount: 100, price: 0.5, value: 50, source: { via: 'anchor' } },
-    { key: 'key-FOO', symbol: 'FOO', amount: 50, price: 1, value: 50, source: { via: 'pool', id: 'x' } },
+    { key: 'uluna', symbol: 'LUNA', amount: 100, price: 0.5, value: 50, source: { via: 'anchor' }, redeem: null },
+    { key: 'key-FOO', symbol: 'FOO', amount: 50, price: 1, value: 50, source: { via: 'pool', id: 'x' }, redeem: null },
   ]);
   const t = tokenIndex(systems);
   assert.deepEqual(Object.keys(t).sort(), ['key-BAR', 'key-FOO', 'key-ZED', 'uluna']);
@@ -432,4 +434,32 @@ test('the curated short list names real systems, and pins resolve to token keys'
   assert.equal(POOLS.filter((p) => p.star).length, STARS.length);
   for (const sym of [...PINNED.alliance, ...PINNED.anywhere]) assert.ok(keysForSymbol(sym).length > 0, `${sym} has a key`);
   assert.deepEqual(keysForSymbol('USDC.inj'), [USDC_INJ]);
+});
+
+test('a staked token is priced by what pools pay once they quote, and by its contract until then', () => {
+  const pools = [{ id: 'x', a: 'LUNA', b: 'AMP', kind: 'pair', type: 'concentrated', pair: 'p', outer: true }, { id: 's', a: 'AC', b: null, kind: 'single', sector: 'single', asset: 'key-AC' }];
+  const live = { x: pool('LUNA', 1000, 'AMP', 250) };
+  const redeem = { 'key-AMP': { rate: 2.5, of: 'uluna' }, 'key-AC': { rate: 1.2, of: 'key-AMP' } };
+  const stakes = { s: { key: 'key-AC', amount: 10 } };
+  const before = tokenIndex(buildSystems(pools, live, { redeem, stakes, lunaUsd: 1 }));
+  assert.equal(before['key-AMP'].price, 2.5);
+  const after = tokenIndex(buildSystems(pools, live, { redeem, stakes, lunaUsd: 1, quotes: { x: { from: 'key-AMP', to: 'uluna', rate: 2.4, fee: 0.001 } } }));
+  assert.equal(after['key-AMP'].price, 2.4);
+  assert.deepEqual(after['key-AMP'].redeem, { rate: 2.5, of: 'uluna', price: 2.5 });
+  assert.ok(Math.abs(after['key-AC'].price - 2.88) < 1e-9, 'a token in no pool follows the one behind it');
+  assert.equal(after['key-AC'].pooled, 0, 'staked on its own is not in a pool');
+});
+
+test('a pool listed in two gauges is one pool', () => {
+  const g = (gauge) => ({ key: 'terra1lp', gauge, share: null, kind: 'pair', pair: 'terra1pair', type: 'xyk', venue: 'Astroport' });
+  assert.equal(mergeAlliance([g('single'), g('bluechip')], [], [], SECTORS).length, 1);
+});
+
+test('the dollar price of LUNA comes straight from the pool that holds both', () => {
+  const pools = [
+    { id: 'deep', type: 'xyk', assets: [asset('LUNA', 1000), asset('AMP', 1000)] },
+    { id: 'far', type: 'xyk', assets: [asset('AMP', 900), asset('USD', 99)] },
+    { id: 'near', type: 'xyk', assets: [asset('LUNA', 100), asset('USD', 10)] },
+  ].map((p) => ({ ...p, assets: p.assets.map((a) => ({ ...a, key: a.symbol === 'LUNA' ? 'uluna' : a.key })) }));
+  assert.equal(priceByKey(pools, { first: 'key-USD' })['key-USD'], 10);
 });

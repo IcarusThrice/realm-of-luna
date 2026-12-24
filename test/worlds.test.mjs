@@ -34,7 +34,7 @@ test('a look-alike token never joins the real planet', () => {
   const { planets } = buildWorlds(systems, tokenIndex(systems), { LUNA: 0 });
   assert.deepEqual(planets.map((p) => [p.id, p.zone]), [['luna', 'local'], ['key:terra1fake', 'local']]);
   const kept = buildWorlds(systems, tokenIndex(systems));
-  assert.deepEqual([kept.planets.map((p) => p.id), kept.lanes, kept.small], [['luna'], [], 1], 'too small to earn a planet, and its lane goes with it');
+  assert.deepEqual([kept.planets.map((p) => p.id), kept.lanes, kept.small.map((p) => p.id)], [['luna'], [], ['key:terra1fake']], 'too small to earn a planet, and its lane goes with it');
 });
 
 test('no two planets overlap, whatever their size', () => {

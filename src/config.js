@@ -13,18 +13,32 @@ export const RPC_ENDPOINTS = [
   'https://terra-rpc.polkachu.com',
 ];
 
+// Every exchange with a pool factory on phoenix-1, from DefiLlama's list of Cosmos exchanges.
+// SkeletonSwap trades through the White Whale contracts. The pair finder reads all of them.
+export const FACTORIES = {
+  Astroport: 'terra14x9fr055x5hvr48hzy2t4q7kvjvfttsvxusa4xsdcy702mnzsvuqprer8r',
+  SkeletonSwap: 'terra1f4cr4sr5eulp3f2us8unu6qv8a5rhjltqsg7ujjx6f2mrlqh923sljwhn3',
+  Terraswap: 'terra1466nf3zuxpya8q9emxukd7vftaf6h4psr0a07srl5zw74zh84yjqxl5qul',
+  Phoenix: 'terra1pewdsxywmwurekjwrgvjvxvv0dv2pf8xtdl9ykfce2z0q3gf0k3qr8nezy',
+  Ura: 'terra1jy84vk4gykw76hr4lydmkz55rzsfsk4v0nn4qjjzkpt00vvstrxqytlgjq',
+};
 // Astroport factory on phoenix-1 (from docs.astroport.fi).
 export const ASTROPORT_FACTORY = 'terra14x9fr055x5hvr48hzy2t4q7kvjvfttsvxusa4xsdcy702mnzsvuqprer8r';
 
-// Tokens whose exact LUNA value is reported by their own contract, so pools holding them
-// are valued at the true rate, not at a pool's reserve ratio.
+// Staked tokens whose own contract reports what one is worth when redeemed, in LUNA unless
+// `of` names another token. Redeeming takes weeks, so pools usually pay a little less: this
+// rate prices a token only until its pools have been asked for a quote.
 //   ampLUNA: Eris staking hub (addresses from the official Eris contracts-terra README)
-//   arbLUNA: Eris arb vault (address from DefiLlama's Eris adapter)
-// Both answer { state: {} } with an `exchange_rate`.
+//   arbLUNA: Eris arb vault; bLUNA: BackBone Labs hub; ampROAR and ampCAPA: Eris hubs
+//   (addresses from DefiLlama's Eris and BackBone Labs adapters)
+// All answer { state: {} } with an `exchange_rate`.
 export const AMPLUNA_TOKEN = 'terra1ecgazyd0waaj3g7l9cmy5gulhxkps2gmxu9ghducvuypjq68mq2s5lvsct';
 export const RATE_SOURCES = [
   { token: AMPLUNA_TOKEN, contract: 'terra10788fkzah89xrdm27zkj5yvhj9x3494lxawzm5qq3vvxcqz2yzaqyd3enk' },
   { token: 'terra1se7rvuerys4kd2snt6vqswh9wugu49vhyzls8ymc02wl37g2p2ms5yz490', contract: 'terra1r9gls56glvuc4jedsvc3uwh6vj95mqm9efc7hnweqxa2nlme5cyqxygy5m' },
+  { token: 'terra17aj4ty4sz4yhgm08na8drc0v03v2jwr3waxcqrwhajj729zhl7zqnpc0ml', contract: 'terra1l2nd99yze5fszmhl5svyh5fky9wm4nz4etlgnztfu4e8809gd52q04n3ea' },
+  { token: 'factory/terra1vklefn7n6cchn0u962w3gaszr4vf52wjvd4y95t2sydwpmpdtszsqvk9wy/ampROAR', contract: 'terra1vklefn7n6cchn0u962w3gaszr4vf52wjvd4y95t2sydwpmpdtszsqvk9wy', of: 'terra1lxx40s29qvkrcj8fsa3yzyehy7w50umdvvnls2r830rys6lu2zns63eelv' },
+  { token: 'factory/terra186rpfczl7l2kugdsqqedegl4es4hp624phfc7ddy8my02a4e8lgq5rlx7y/ampCAPA', contract: 'terra186rpfczl7l2kugdsqqedegl4es4hp624phfc7ddy8my02a4e8lgq5rlx7y', of: 'terra1t4p3u8khpd7f8qzurwyafxt648dya6mp6vur3vaapswt6m24gkuqrfdhar' },
 ];
 
 // Liquidity Alliance contracts, as listed by Eris's own registry (global-config,
@@ -93,6 +107,15 @@ export const KNOWN_ASSETS = {
   [ibc('08095CEDEA29977C9DD0CE9A48329FDA622C183359D5F90CF04CC4FF80CBE431')]: { symbol: 'stLUNA', decimals: 6 },
   [ibc('A356EC90DC3AE43D485514DA7260EDC7ABB5CFAA0654CE2524C739392975AD3C')]: { symbol: 'wstETH', decimals: 18 },
   [ibc('BC8A77AFBD872FDC32A348D3FB10CC09277C266CFE52081DE341C7EC6752E674')]: { symbol: 'wETH.axl', decimals: 18 },
+  [ibc('CF57A83CED6CEC7D706631B5DC53ABC21B7EDA7DF7490732B4361E6D5DD19C73')]: { symbol: 'wBTC.osmo', decimals: 8 },
+  [ibc('36A02FFC4E74DF4F64305130C3DFA1B06BEAC775648927AA44467C76A77AB8DB')]: { symbol: 'WHALE', decimals: 6 },
+  [ibc('B3F639855EE7478750CC8F82072307ED6E131A8EFF20345E1D136B50C4E5EC36')]: { symbol: 'ampWHALE', decimals: 6 },
+  [ibc('517E13F14A1245D4DE8CF467ADD4DA0058974CDCC880FA6AE536DBCA1D16D84E')]: { symbol: 'boneWHALE', decimals: 6 },
+  [ibc('792AAE6279F4709F66068E29A79E6F16BBC0A9B93561A91FC040606793E62D6B')]: { symbol: 'SWTH', decimals: 8 },
+  [ibc('0E90026619DD296AD4EF9546396F292B465BAB6B5BE00ABD6162AA1CE8E68098')]: { symbol: 'rSWTH', decimals: 8 },
+  [ibc('65B3EB6263482979FD7A80E3FFB9D0C85CFBF6DB63EB8DDE918B2984A40CEAB6')]: { symbol: 'xASTRO.ntrn', decimals: 6 },
+  [ibc('1319C6B38CA613C89D78C2D1461B305038B1085F6855E8CD276FE3F7C9600B4C')]: { symbol: 'wBNB.axl', decimals: 18 },
+  [ibc('21F3876A6F5A1A1231768FE8A065C04B5C728632B9B8BA8CA418829E0214D8EE')]: { symbol: 'DYDX', decimals: 18 },
 };
 
 // Display names for contract tokens whose own symbol clashes with a newer token.

@@ -11,7 +11,7 @@ const FILE_BY_SYMBOL = {
   LUNA: 'luna', ampLUNA: 'ampluna', arbLUNA: 'arbluna', bLUNA: 'bluna', stLUNA: 'stluna', LunaX: 'lunax',
   'USDC.inj': 'usdc', 'USDC.noble': 'usdc', 'USDC.axl': 'usdc', USDT: 'usdt', 'USDT.axl': 'usdt', EURe: 'eure', SOLID: 'solid',
   ATOM: 'atom', dATOM: 'datom', stATOM: 'statom', INJ: 'inj', PAXG: 'paxg', 'wBTC.atom': 'wbtc', 'wBTC.axl': 'wbtc',
-  wstETH: 'wsteth', 'wETH.axl': 'weth',
+  wstETH: 'wsteth', 'wETH.axl': 'weth', 'wETH.wh': 'weth', 'wBTC.osmo': 'wbtc', 'wBTC.creda.a': 'wbtc', 'USDC.creda.a': 'usdc', 'xASTRO.ntrn': 'xastro',
   ASTRO: 'astro', 'ASTRO.cw20': 'astro-cw20', 'ASTRO.terra': 'astro', xASTRO: 'xastro', CAPA: 'capa', ampCAPA: 'ampcapa', FUEL: 'fuel',
   ROAR: 'roar', ampROAR: 'amproar', VKR: 'vkr', DEEPSTATE: 'deepstate',
 };
@@ -33,6 +33,12 @@ const SYMBOL_BY_KEY = {
   'factory/terra1k9j8rcyk87v5jvfla2m9wp200azegjz0eshl7n2pwv852a7ssceqsnn7pq/astro': 'ASTRO.terra',
   terra1vh7fd0z952kwgcmatz6ym4x8nyd9jpl57vwqsa2ypqs42e4hpsysschaxe: 'PAWS', // no logo file: keeps a plain colour
   terra1gy73st560m2j0esw5c5rjmr899hvtv4rhh4seeajt3clfhr4aupszjss4j: 'VKR',
+  terra15hhqg8gyz04zapynqtk7uvlsp7lzay7etrt9ann0276v94yae63sxygeat: 'wETH.wh',
+  terra1ctelwayk6t2zu30a8v9kdg3u2gr0slpjdfny5pjp7m3tuquk32ysugyjdg: 'SOL.wh',
+  terra1xc7ynquupyfcn43sye5pfmnlzjcw2ck9keh0l2w2a4rhjnkp64uq4pr388: 'wBNB.wh',
+  terra1eu2q29k5nnvwzjf6x89rzccevd442304793xp7xqt4f9t9kz6c8qczfd65: 'USDC.creda.a',
+  terra1jjvy4s4tyw3ym6s3wk896up6jthvha9vtwaetah3z33sd788lttswhrcpc: 'wBTC.creda.a',
+  'factory/terra1kkv72sv5zfx539garpych7x5xuq9m9d2a9dnvt863gk3n3g02husc2vxeu/URA': 'URA',
   terra13lc4xzfmzfgds5zux5pp3zuqf665akrdzwlumnjykrt850n96lvsz5y0wg: 'DEEPSTATE', // logo supplied by the Deep State Luna team
 };
 
