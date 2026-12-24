@@ -62,8 +62,14 @@ const lunaToken = () => tokens.uluna || null;
 const planetById = (id) => planets.find((p) => p.id === id);
 const placeById = (id) => PLACES.find((p) => 'place:' + p.id === id);
 const nameOf = (id) => (id === 'kraken' ? 'Kraken' : (placeById(id) || planetById(id) || { name: '' }).name);
-// The biggest price gaps become gems on the lanes in flight.
-const gapSignals = () => priceGaps(tokens).slice(0, 6).map((g) => ({ pool: g.id, gap: g.gap, title: `${g.symbol} in ${g.name}`, text: `${signed(g.gap)} against the other pools. It can be a real gap or an error, and fees can eat it` }));
+// Price gaps become gems on the lanes in flight: those in deep pools first, then in small ones.
+const gapSignals = () => {
+  const thin = Object.values(tokens).flatMap((t) => t.checks.filter((c) => !c.sets && c.depth >= 100 && gapFlag(c, t.unit) === 'thin').map((c) => ({ ...c, symbol: t.symbol, thin: true })));
+  thin.sort((x, y) => y.depth - x.depth);
+  const all = new Map();
+  for (const g of [...priceGaps(tokens), ...thin]) if (!all.has(g.id)) all.set(g.id, g);
+  return Array.from(all.values()).slice(0, 6).map((g) => ({ pool: g.id, gap: g.gap, title: `${g.symbol} in ${g.name}`, text: `${signed(g.gap)} against the other pools. ` + (g.thin ? 'The pool is small, so a trade of any size would close the gap' : 'It can be a real gap or an error, and fees can eat it') }));
+};
 const slug = (id) => (id.startsWith('place:') ? id.slice(6) : id).toLowerCase();
 const mainForm = (p) => p.forms.find((f) => f.token && f.token.price != null) || p.forms[0] || null;
 const logoOf = (p) => { for (const f of p.forms) { const l = logoFor(f.key, f.symbol); if (l) return l; } return p.moon ? logoFor('uluna', 'LUNA') : null; };
