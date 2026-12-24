@@ -221,7 +221,7 @@ function gravePage(id) {
     flyButton(id),
     section('What you are looking at', h('p', { class: 'about' }, g.shape)),
     keys.length > 0 && section('Can money still get out?', notices(keys)),
-    g.venue && section('Can money still get out?', h('p', { class: 'about' }, `The pools are still on the chain, so what people put in is still there. With no site, taking it out means calling the pool contract yourself or using another app that can. We have not tested a withdrawal.`)),
+    g.venue && section('Can money still get out?', h('p', { class: 'about' }, `The pools are still on the chain, so what people put in is still there. With no site, taking it out means calling the pool contract yourself or using another app that can. We have not tested a withdrawal.`), notices(pools.flatMap((x) => x.keys || []))),
     coins.length > 0 && section('Coins it touches', h('div', { class: 'chips' }, coins.map((p) => h('button', { type: 'button', on: () => open(p.id) }, logoOf(p) && h('img', { src: logoOf(p), alt: '' }), p.name)))),
     pools.length > 0 && section('Its pools', shown.map(poolRow), hidden > 0 && h('p', { class: 'about small' }, `${count(hidden, 'smaller pool')} not listed.`)),
     (g.url || g.venue) && h('p', { class: 'note' }, g.url ? link(g.url, 'Check it yourself') : pools[0] && link(`${EXPLORER}/address/${pools[0].pair}`, 'See its largest pool on the explorer'), g.venue && ` Site last checked ${CHECKED}.`),
