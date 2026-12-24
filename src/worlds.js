@@ -73,10 +73,13 @@ export function planetIdFor(key, symbol) {
 
 // Every planet, its versions, its pools, and the lanes that join planets.
 //   systems  from buildSystems()      tokens  from tokenIndex()
-// Returns { planets, lanes }. A planet has: id, name, zone, moon, about, forms (one per
+// Returns { planets, lanes, small }. A planet has: id, name, zone, moon, about, forms (one per
 // version seen: symbol, key, token), pools (deepest first), value (what it holds across
 // pools), live. A lane joins two different planets once, however many pools they share.
-export function buildWorlds(systems, tokens = {}) {
+// A token this project has not named needs `floor` held in pools to earn a planet (the figure
+// is in dollars, or LUNA when no dollar price is known). `small` counts the ones left off.
+export const PLANET_FLOOR = { USD: 500, LUNA: 20000 };
+export function buildWorlds(systems, tokens = {}, floor = PLANET_FLOOR) {
   const planets = new Map();
   const ensure = (id, symbol) => {
     if (!planets.has(id)) {
@@ -117,7 +120,11 @@ export function buildWorlds(systems, tokens = {}) {
     p.pools.sort((a, b) => (b.value || 0) - (a.value || 0));
     for (const f of p.forms) if (f.token) { p.value += f.token.value; if (f.token.price != null) p.live = true; }
   }
-  return { planets: Array.from(planets.values()), lanes: Array.from(lanes.values()) };
+  const unit = (systems.find((s) => s.live) || { unit: 'USD' }).unit;
+  const all = Array.from(planets.values());
+  const kept = all.filter((p) => !p.id.startsWith('key:') || p.value >= floor[unit]);
+  const ids = new Set(kept.map((p) => p.id));
+  return { planets: kept, small: all.length - kept.length, lanes: Array.from(lanes.values()).filter((l) => ids.has(l.from) && ids.has(l.to)) };
 }
 
 // Put every planet in its zone. Positions depend only on the lists above, never on live

@@ -19,6 +19,8 @@ const POOL_TYPES = { xyk: 'standard pool', concentrated: 'concentrated pool', st
 let systems = [];          // every pool and stake, with its data
 let tokens = {};           // every token seen, by key
 let planets = [];          // one per coin; planets[0] is LUNA, the Moon
+let small = 0;             // unnamed tokens with too little in pools to earn a planet
+let bonded = null;         // LUNA staked, by the chain's own total
 let quoted = false, quoteCount = 0, voted = true, settled = false;
 let market = null;         // outside prices by CoinGecko id, or null until asked
 let validators = null;     // { list, total, third } | 'failed' | null while reading
@@ -93,6 +95,7 @@ const showStamps = () => { $('f-stamps').textContent = `${Array.from(stamps).fil
 function drawMap() {
   const built = buildWorlds(systems, tokens);
   planets = built.planets;
+  small = built.small;
   layoutWorlds(planets);
   showStamps();
   if (!chart) return;
@@ -172,7 +175,7 @@ function homePage() {
   const luna = lunaToken();
   const gaps = priceGaps(tokens);
   return [
-    head({ name: 'Pick a planet', about: 'Every coin on Terra is one planet. The bigger it is, the more money sits in its pools. The gold lanes show which coins trade with each other.' }),
+    head({ name: 'Pick a planet', about: 'Each coin is one planet. The bigger it is, the more money sits in its pools. The gold lanes show which coins trade with each other.' }),
     chart && !chart.flight() && h('button', { type: 'button', class: 'fly', on: () => board() }, 'Fly the ship'),
     section('Places', h('div', { class: 'chips' }, PLACES.map((p) => chip('place:' + p.id, p.name, p.logo)))),
     section('Coins', h('div', { class: 'list' },
@@ -180,7 +183,7 @@ function homePage() {
       Object.entries(ZONES).map(([key, z]) => {
         const list = planets.filter((p) => !p.moon && p.zone === key);
         return list.length ? [h('h4', {}, z.name), h('div', { class: 'chips' }, list.map((p) => chip(p.id, p.name, logoOf(p))))] : null;
-      }))),
+      })), small > 0 && h('p', { class: 'about small' }, `${count(small, 'tiny token')} with under $500 in pools ${small === 1 ? 'is' : 'are'} left off the map.`)),
     section('Price gaps', h('p', { class: 'about' }, !quoted ? 'Waiting for quotes from the pools.'
       : !quoteCount ? 'The pools could not be asked for quotes just now. Reload to try again.'
       : gaps.length ? 'These pools price a coin differently from the rest, by more than fees explain. It can be a real gap or an error, and it is not a promise of profit.'
@@ -328,7 +331,7 @@ function placePage(id) {
     const shown = allValidators ? list : list.slice(0, 10);
     const team = !allValidators && list.find((v) => v.address === TEAM_VALIDATOR && v.rank > 10);
     return [...top, about, fly,
-      h('dl', { class: 'stats' }, stat('Active now', null, String(list.length)), stat('LUNA staked', null, formatAmount(total)),
+      h('dl', { class: 'stats' }, stat('Active now', null, String(list.length)), stat('Stake behind them', "Each validator's own figure, added up. It can differ from the chain's staked total", formatAmount(total)),
         stat('Hold a third', 'If this many went offline together, the chain would stop', count(third, 'validator'))),
       section('By stake', shown.map(valRow), !allValidators && list.length > 10 && h('button', { type: 'button', class: 'back', on: () => { allValidators = true; render(); } }, `Show all ${list.length}`)),
       team && section('Who made this map', valRow(team))];
@@ -358,7 +361,8 @@ function readouts() {
     $('r-data').textContent = live.length ? `${live.length} of ${all.length}` : 'Chain unreachable';
     if (!luna || luna.price == null) $('r-price').textContent = 'Not read';
   }
-  if (validators) { const ok = validators !== 'failed'; $('r-staked').textContent = ok ? formatAmount(validators.total) : 'Not read'; $('r-vals').textContent = ok ? String(validators.list.length) : 'Not read'; }
+  if (validators) { const ok = validators !== 'failed'; $('r-vals').textContent = ok ? String(validators.list.length) : 'Not read'; }
+  if (bonded != null) $('r-staked').textContent = bonded > 0 ? formatAmount(bonded) : 'Not read';
   if (proposals) $('r-votes').textContent = proposals === 'failed' ? 'Not read' : String(proposals.filter((p) => p.voting).length);
 }
 // New data: redraw the map and the open page, keeping the reader's place.
@@ -388,6 +392,7 @@ refresh(buildSystems(POOLS));
 }
 
 loadValidators().then((v) => { validators = rankValidators(v); }, () => { validators = 'failed'; }).then(() => refresh());
+loadTokenFacts('uluna').then((x) => { bonded = x.bonded || 0; readouts(); });
 loadProposals().then((p) => { proposals = p; }, () => { proposals = 'failed'; }).then(() => refresh());
 loadForum().then((t) => { topicsLive = !!t; topics = cleanTopics(t || TOPICS); refresh(); });
 

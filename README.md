@@ -9,7 +9,7 @@ The site is read-only. It never asks for a wallet and never builds a transaction
 | Part | Where it comes from |
 |---|---|
 | Pools, reserves, prices | Read from each pool on every load. Prices start from native LUNA; one USDC.inj is taken as one dollar. ampLUNA and arbLUNA use the rate their Eris contracts report. Each pool is then asked what a small trade would really pay |
-| One planet per coin | `src/worlds.js` groups every version of a coin (USDC over three bridges, ATOM and its staked forms) by token address, never by name, so a look-alike cannot join the real planet. A token the project has not named gets its own planet |
+| One planet per coin | `src/worlds.js` groups every version of a coin (USDC over three bridges, ATOM and its staked forms) by token address, never by name, so a look-alike cannot join the real planet. A token the project has not named gets its own planet once it has $500 in pools |
 | Alliance stakes | Read from the four Eris staking contracts. On 24 December 2026 the gauge contract listed no votes at all, so the list of Alliance pools is then taken from the staking contracts, and votes and yearly rewards are shown as not recorded |
 | Validators | Every active validator, by stake |
 | Votes | Proposals in voting or waiting for a deposit, with the tally so far |
