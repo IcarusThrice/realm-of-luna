@@ -1,14 +1,16 @@
 // The 3D star chart. Uses the global THREE loaded by index.html.
 // createChart() returns null when WebGL is unavailable, and the page falls back to the list.
-import { PLATE_RADIUS, pairName } from './model.js';
+import { PLATE_RADIUS } from './model.js';
+import { PLACE_ORBIT } from './worlds.js';
+import { createFlight } from './flight.js';
 import { paintSky, makeStars, paintMoon, makeAtmosphere, glowTexture, makeBelt } from './space.js';
 
 const BRASS = '#d0aa5c';
 const LINE = '#3a4560';
 const HOME = { az: 0.95, pol: 0.98 };
-const OUTER_RING = 19.8;
+const OUTER_RING = PLACE_ORBIT;
 const FIT_RADIUS = 25;          // wide screens: frame the whole chart, outer orbit included
-const FIT_RADIUS_TALL = 15.5;   // tall screens: frame the plate; the outer orbit runs off the sides
+const FIT_RADIUS_TALL = 17;     // tall screens: frame the plate; the outer orbit runs off the sides
 const TALL_POL = 0.74;          // tall screens: look down more steeply, to use the height
 
 const rad = (d) => d * Math.PI / 180;
@@ -108,7 +110,7 @@ function planetCanvas(img, fallback) {
   return out;
 }
 
-export function createChart({ stage, canvas, tags, sectors, tokens, unknownColor, logosFor, onSelect, onPick }) {
+export function createChart({ stage, canvas, tags, sectors, onPick, flight: flightHooks }) {
   const THREE = window.THREE;
   if (!THREE) return null;
   let renderer;
@@ -138,7 +140,7 @@ export function createChart({ stage, canvas, tags, sectors, tokens, unknownColor
   const fill = new THREE.DirectionalLight(0x5d7fd6, 0.28);
   fill.position.set(-12, 5, -10);
   scene.add(fill);
-  const moonLight = new THREE.PointLight(0xfff0c8, 0.95, 0);
+  const moonLight = new THREE.PointLight(0xfff0c8, 0.62, 0);
   moonLight.position.set(0, 2.6, 0);
   scene.add(moonLight);
 
@@ -236,38 +238,28 @@ export function createChart({ stage, canvas, tags, sectors, tokens, unknownColor
   const atmosphere = makeAtmosphere(THREE);
   scene.add(line([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.7, 0)], BRASS));
 
-  // Fixed lettering, projected each frame.
+  // Fixed lettering, projected each frame: the name of each quarter, at the rim.
   const marks = [];
-  const mark = (cls, title, sub, v, color) => {
+  for (const s of Object.values(sectors)) {
     const el = document.createElement('div');
-    el.className = 'mark ' + cls;
-    el.textContent = title;
-    const m = { el, v, sub: null, box: null };
-    if (sub) {
-      m.sub = document.createElement('small');
-      m.sub.textContent = sub;
-      el.appendChild(m.sub);
-    }
-    if (color) el.style.color = color;
+    el.className = 'mark';
+    el.textContent = s.name;
+    el.style.color = s.color;
     tags.appendChild(el);
-    marks.push(m);
-    return m;
-  };
-  for (const s of Object.values(sectors)) mark('', s.name, '', P(PLATE_RADIUS + 1.7, s.from + s.span / 2), s.color);
-  const court = mark('court', 'The Moon Court', 'Houses cast their votes here', new THREE.Vector3(0, 4.1, 0));
-  mark('deep', 'The Interchain Deep', 'Pools outside the Alliance', P(OUTER_RING + 5.2, 135));
+    marks.push({ el, v: P(PLATE_RADIUS + 1.7, s.from + s.span / 2), box: null });
+  }
 
-  // Systems: bodies around their shared centre. Alliance systems stand on a stem above
-  // the plate and are joined to the Moon by a trade lane. Outer systems float free.
-  const selRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 10, 72), new THREE.MeshBasicMaterial({ color: BRASS }));
+  const selRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 10, 72), new THREE.MeshBasicMaterial({ color: BRASS }));
   selRing.visible = false;
   scene.add(selRing);
 
-  let group = null, lanes = null, lanesOn = true;
-  let systems = [], spinners = [], bodies = [], pickable = [], tagEls = {}, selected = null;
+  // worlds: everything that can be selected, entered or landed on, the Moon included.
+  // Each is { id, name, note, pos, radius, place }.
+  let group = null, lanesOn = true, selected = null;
+  let worlds = [], lanes = [], bodies = [], pickable = [], tagEls = {};
 
-  // One surface per logo and ground colour, shared by every planet of that token and kept
-  // for the life of the page. Each resolves to a texture, or null if the logo cannot load.
+  // One surface per logo and ground colour, kept for the life of the page. Each resolves
+  // to a texture, or null if the logo cannot load.
   const surfaces = new Map();
   const surface = (url, fallback) => {
     const id = url + ' ' + fallback;
@@ -288,7 +280,7 @@ export function createChart({ stage, canvas, tags, sectors, tokens, unknownColor
     return surfaces.get(id);
   };
 
-  function clearSystems() {
+  function clear() {
     if (group) {
       group.traverse((o) => {
         if (o.userData.shared) return; // glow shells share one geometry and material set
@@ -298,138 +290,104 @@ export function createChart({ stage, canvas, tags, sectors, tokens, unknownColor
       scene.remove(group);
     }
     Object.values(tagEls).forEach((el) => el.remove());
-    tagEls = {}; spinners = []; bodies = []; pickable = [];
+    tagEls = {}; bodies = []; pickable = []; lanes = [];
   }
 
-  function setSystems(list) {
-    clearSystems();
-    systems = list;
-    reach = list.reduce((far, s) => Math.max(far, s.r || 0), 0);
-    if (view.auto && !glide) view.dist = fitDist();
+  // planets: [{ id, name, note, deg, r, y, size, color, logo, ghost, place, zone }]
+  // links:   [{ id, from, to, value, live }]
+  function setWorlds(planets, links) {
+    const turns = new Map(bodies.map((b) => [b.id, b.turn])); // keep each planet's spin across a refresh
+    clear();
     group = new THREE.Group();
-    lanes = new THREE.Group();
-    lanes.visible = lanesOn;
-    group.add(lanes);
     scene.add(group);
-
-    list.forEach((s, i) => {
-      const k = s.size;
-      const pos = P(s.r, s.deg, s.y);
-      const base = P(s.r, s.deg, 0);
-      const single = s.kind === 'single';
-      s.pos = pos;
-
-      if (!s.outer) {
+    worlds = [{ id: 'luna', name: 'LUNA', note: "Terra's own coin", pos: moon.position.clone(), radius: 2.05, moon: true, box: null }];
+    planets.forEach((p, i) => {
+      const pos = P(p.r, p.deg, p.y), base = P(p.r, p.deg, 0);
+      worlds.push({ id: p.id, name: p.name, note: p.note || '', pos, radius: p.size, place: !!p.place, ghost: !!p.ghost, box: null });
+      if (!p.place) {
         group.add(line([base, pos], 0x5b6680));
-        const foot = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 40), new THREE.MeshBasicMaterial({ color: sectors[s.sector].color, side: THREE.DoubleSide }));
+        const foot = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.45, 40), new THREE.MeshBasicMaterial({ color: sectors[p.zone].color, side: THREE.DoubleSide }));
         foot.rotation.x = -Math.PI / 2;
         foot.position.copy(base).setY(0.01);
         group.add(foot);
       }
-
-      // Radii follow each token's share of the pool's value; both bodies circle the barycentre.
-      const ra = 0.7 * k * Math.cbrt(single ? 1 : 2 * s.shareA);
-      const rb = single ? 0 : 0.7 * k * Math.cbrt(2 * (1 - s.shareA));
-      const sep = single ? 0 : (ra + rb) * 1.25;
-      const da = sep * (1 - s.shareA), db = sep * s.shareA;
-      const extent = single ? ra * 1.5 : Math.max(da + ra, db + rb);
-      s.extent = extent;
-
-      const tilt = new THREE.Group();
-      tilt.position.copy(pos);
-      tilt.rotation.set(0.35 + (i % 3) * 0.12, 0, -0.25 + (i % 4) * 0.14);
-      const spin = new THREE.Group();
-      tilt.add(spin);
-      // A ghost is a system the chart knows of but cannot read yet: drawn hollow.
-      // A solid body wears its token's logo when there is one; the colour shows until it loads.
-      const logos = !s.ghost && logosFor ? logosFor(s) : [];
-      const body = (r, sym, logo, index) => {
-        const c = tokens[sym] || unknownColor;
-        const mat = s.ghost
-          ? new THREE.MeshBasicMaterial({ color: c, wireframe: true, transparent: true, opacity: 0.45 })
-          : new THREE.MeshStandardMaterial({ color: c, roughness: 0.58, metalness: 0.05, emissive: c, emissiveIntensity: s.outer ? 0.1 : 0.16 });
-        const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, s.ghost ? 12 : 40, s.ghost ? 8 : 28), mat);
-        if (!s.ghost) atmosphere(mesh, r, c, s.outer ? 0.7 : 1);
-        mesh.userData.pick = { id: s.id, index };
-        pickable.push(mesh);
-        if (logo) {
-          surface(logo, c).then((tex) => {
-            if (!tex || !mesh.parent) return; // logo missing, or the chart was redrawn meanwhile
-            mat.map = tex; mat.emissiveMap = tex;
-            mat.color.set(0xffffff); mat.emissive.set(0xffffff);
-            mat.emissiveIntensity = s.outer ? 0.26 : 0.32;
-            mat.needsUpdate = true;
-          });
-          // Planets with a logo turn on an upright axis, so the logo stays level.
-          bodies.push({ mesh, tilt, spin, turn: 0, v: 0.22 + ((i + bodies.length) % 4) * 0.05 });
-        }
-        return mesh;
-      };
-      const A = body(ra, s.a, logos[0], 0);
-      A.position.x = -da;
-      spin.add(A);
-      if (!single) {
-        const B = body(rb, s.b, logos[1], 1);
-        B.position.x = db;
-        spin.add(B);
+      // A ghost is a coin the chart knows of but has not read yet: drawn hollow.
+      const mat = p.ghost
+        ? new THREE.MeshBasicMaterial({ color: p.color, wireframe: true, transparent: true, opacity: 0.45 })
+        : new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.58, metalness: 0.05, emissive: p.color, emissiveIntensity: 0.18 });
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(p.size, p.ghost ? 14 : 48, p.ghost ? 10 : 32), mat);
+      mesh.position.copy(pos);
+      mesh.userData.pick = p.id;
+      if (!p.ghost) atmosphere(mesh, p.size, p.color, 1);
+      pickable.push(mesh);
+      group.add(mesh);
+      if (p.logo && !p.ghost) {
+        surface(p.logo, p.color).then((tex) => {
+          if (!tex || !mesh.parent || !mesh.parent.parent) return; // logo missing, or redrawn meanwhile
+          mat.map = tex; mat.emissiveMap = tex;
+          mat.color.set(0xffffff); mat.emissive.set(0xffffff);
+          mat.emissiveIntensity = 0.22;
+          mat.needsUpdate = true;
+        });
       }
-      const orbit = [];
-      const or = single ? extent : Math.max(da, db);
-      for (let j = 0; j < 72; j++) orbit.push(new THREE.Vector3(or * Math.cos(j * Math.PI / 36), 0, or * Math.sin(j * Math.PI / 36)));
-      tilt.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(orbit), new THREE.LineBasicMaterial({ color: 0x8590ad, transparent: true, opacity: s.outer ? 0.4 : 0.7 })));
-      if (s.crown) {
-        const crown = new THREE.Mesh(new THREE.TorusGeometry(extent + 0.3 * k, 0.045, 10, 80), new THREE.MeshBasicMaterial({ color: BRASS }));
-        crown.rotation.x = Math.PI / 2;
-        tilt.add(crown);
+      bodies.push({ id: p.id, mesh, turn: turns.get(p.id) || 0, v: 0.14 + (i % 4) * 0.03 });
+      if (p.place) {
+        // Places wear a ring, so they read as somewhere to visit and not as a coin.
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(p.size * 1.55, 0.035, 8, 80), new THREE.MeshBasicMaterial({ color: p.color }));
+        halo.position.copy(pos);
+        halo.rotation.set(Math.PI / 2 - 0.35, 0.2, 0);
+        group.add(halo);
       }
-      group.add(tilt);
-      spin.rotation.y = i * 0.9;
-      spinners.push({ g: spin, v: (s.outer ? 0.12 : 0.25) + (i % 3) * 0.08 });
+    });
 
-      if (!s.outer) {
-        const mid = base.clone().multiplyScalar(0.5).setY(1.6);
-        const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0.05, 0), mid, base.clone().setY(0.05));
-        const lane = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(40)), new THREE.LineDashedMaterial({ color: BRASS, dashSize: 0.3, gapSize: 0.32, transparent: true, opacity: 0.5 }));
-        lane.computeLineDistances();
-        lanes.add(lane);
-      }
+    // Lanes: one per pair of planets that trade with each other, thicker for deeper pools.
+    const at = Object.fromEntries(worlds.map((w) => [w.id, w]));
+    const top = Math.max(0, ...links.map((l) => l.value));
+    for (const l of links) {
+      const a = at[l.from], b = at[l.to];
+      if (!a || !b || !l.live) continue;
+      const mid = a.pos.clone().add(b.pos).multiplyScalar(0.5);
+      mid.y += a.moon || b.moon ? 0.4 : 1.5;
+      const curve = new THREE.QuadraticBezierCurve3(a.pos, mid, b.pos);
+      const depth = top > 0 ? Math.pow(l.value / top, 0.4) : 0;
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.012 + 0.05 * depth, 6, false), new THREE.MeshBasicMaterial({ color: BRASS, transparent: true, opacity: 0.32, depthWrite: false }));
+      mesh.visible = lanesOn;
+      group.add(mesh);
+      lanes.push({ id: l.id, from: l.from, to: l.to, name: `${a.name}\u2013${b.name}`, depth, mesh, points: curve.getPoints(48) });
+    }
 
+    for (const w of worlds) {
       const tag = document.createElement('button');
       tag.type = 'button';
-      tag.className = 'tag' + (s.outer ? ' outer' : '') + (s.ghost ? ' ghost' : '');
-      const nm = document.createElement('b'); nm.textContent = pairName(s);
+      tag.className = 'tag' + (w.place ? ' place' : '') + (w.ghost ? ' ghost' : '');
+      const nm = document.createElement('b'); nm.textContent = w.name;
       tag.appendChild(nm);
-      const note = s.crown ? 'Crown system' : s.outer ? 'Outside the Alliance' : s.venue !== 'Astroport' ? s.venue : '';
-      if (note) { const cr = document.createElement('i'); cr.textContent = note; tag.appendChild(cr); }
-      tag.addEventListener('click', () => onSelect(s.id));
-      tag.addEventListener('dblclick', () => frameSystem(s.id));
-      tag.setAttribute('aria-pressed', s.id === selected ? 'true' : 'false');
+      if (w.note) { const n = document.createElement('i'); n.textContent = w.note; tag.appendChild(n); }
+      tag.addEventListener('click', () => onPick(w.id));
       tags.appendChild(tag);
-      tagEls[s.id] = tag;
-      s.box = null;
-      s.anchor = pos.clone().setY(pos.y - extent - 0.3);
-    });
+      tagEls[w.id] = tag;
+      w.anchor = w.pos.clone().setY(w.pos.y - w.radius - 0.25);
+    }
+    setSelected(selected);
+    if (flying) flying.setWorlds(worlds, lanes);
   }
 
   function setSelected(id) {
     selected = id;
     for (const [key, el] of Object.entries(tagEls)) el.setAttribute('aria-pressed', key === id ? 'true' : 'false');
-    for (const s of systems) s.box = null; // the selected label is larger, so measure again
+    for (const w of worlds) w.box = null; // the selected label is larger, so measure again
+    for (const l of lanes) l.mesh.material.opacity = !id ? 0.32 : l.from === id || l.to === id ? 0.85 : 0.1;
   }
 
-  // Camera: drag to turn, wheel or pinch to zoom.
-  // `auto` holds until the viewer zooms, `tilted` until they drag: until then the view
-  // keeps fitting itself to the stage, which matters when a phone is turned.
-  // `ty` is the height of the point the camera looks at, on the chart's central axis.
-  const HOME_Y = target.y;
-  const view = { az: HOME.az, pol: HOME.pol, dist: 60, ty: HOME_Y, auto: true, tilted: false };
-  let W = 1, H = 1, dockBoxes = [], reach = FIT_RADIUS;
+  // Camera: drag to turn, wheel or pinch to zoom. `auto` holds until the viewer zooms,
+  // `tilted` until they drag: until then the view keeps fitting itself to the stage.
+  const HOME_AT = target.clone();
+  const view = { az: HOME.az, pol: HOME.pol, dist: 60, x: HOME_AT.x, y: HOME_AT.y, z: HOME_AT.z, auto: true, tilted: false };
+  let W = 1, H = 1, dockBoxes = [];
   // 0 on a wide stage, 1 on a tall one, blending between aspect ratios 1.25 and 0.85.
   const tall = () => Math.min(1, Math.max(0, (1.25 - W / H) / 0.4));
   const fitDist = () => {
-    // Frame as far out as the furthest system drawn, so a short list fills the view.
-    const wide = Math.min(FIT_RADIUS, Math.max(PLATE_RADIUS + 4, reach + 4.5));
-    const radius = wide + (FIT_RADIUS_TALL - wide) * tall();
+    const radius = FIT_RADIUS + (FIT_RADIUS_TALL - FIT_RADIUS) * tall();
     return Math.min(150, Math.max(40, radius / (Math.tan(rad(19)) * (W / H))));
   };
   const homePol = () => HOME.pol + (TALL_POL - HOME.pol) * tall();
@@ -440,7 +398,7 @@ export function createChart({ stage, canvas, tags, sectors, tokens, unknownColor
     camera.updateProjectionMatrix();
     if (view.auto) view.dist = fitDist();
     if (!view.tilted) view.pol = homePol();
-    // Where the controls sit, so labels and place names can keep clear of them.
+    // Where the controls sit, so labels can keep clear of them.
     const frame = stage.getBoundingClientRect();
     dockBoxes = Array.from(stage.querySelectorAll('.dock')).map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0)
       .map((r) => ({ l: r.left - frame.left - 4, r: r.right - frame.left + 4, t: r.top - frame.top - 4, b: r.bottom - frame.top + 4 }));
@@ -451,37 +409,24 @@ export function createChart({ stage, canvas, tags, sectors, tokens, unknownColor
   const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // The camera glides between views; any drag or zoom takes over at once.
   let glide = null;
+  const KEYS = ['az', 'pol', 'dist', 'x', 'y', 'z'];
   const glideTo = (to, then) => {
     const turn = Math.atan2(Math.sin(to.az - view.az), Math.cos(to.az - view.az)); // the short way round
-    glide = { from: { az: view.az, pol: view.pol, dist: view.dist, ty: view.ty }, to: { az: view.az + turn, pol: to.pol, dist: to.dist, ty: to.ty }, t: still ? 1 : 0, then };
+    glide = { from: Object.fromEntries(KEYS.map((k) => [k, view[k]])), to: { ...to, az: view.az + turn }, t: still ? 1 : 0, then };
   };
-  const zoom = (f) => { glide = null; view.auto = false; view.dist = Math.min(170, Math.max(10, view.dist * f)); };
-  const reset = () => glideTo({ az: HOME.az, pol: homePol(), dist: fitDist(), ty: HOME_Y }, () => { view.auto = true; view.tilted = false; view.dist = fitDist(); });
+  const zoom = (f) => { glide = null; view.auto = false; view.dist = Math.min(170, Math.max(2.4, view.dist * f)); };
+  const home = () => glideTo({ az: HOME.az, pol: homePol(), dist: fitDist(), x: HOME_AT.x, y: HOME_AT.y, z: HOME_AT.z }, () => { view.auto = true; view.tilted = false; view.dist = fitDist(); });
 
-  // Frame one system: stand just behind it, low, looking across the plate at the Moon,
-  // so the system sits in the lower part of the view and the Moon in the upper part.
-  const FRAME_SPREAD = rad(12); // the angle between the system and the Moon as seen from the camera
-  function frameSystem(id) {
-    const s = systems.find((x) => x.id === id);
-    if (!s) return;
-    const r = Math.hypot(s.pos.x, s.pos.z);
-    // How far behind the system the camera stands: further for a far-out or a large system.
-    const back = Math.min(26, Math.max(9, r * 1.1)) * (0.75 + 0.25 * Math.min(2, s.extent));
-    // Raise the camera until the system and the Moon are FRAME_SPREAD apart. A system close
-    // to the Moon can never get that far from it, so settle for the widest it reaches.
-    let best = null;
-    for (let h = s.pos.y + 0.3; h < s.pos.y + 30; h += 0.1) {
-      const toSystem = Math.atan2(h - s.pos.y, back), toMoon = Math.atan2(h - moon.position.y, back + r);
-      const spread = toSystem - toMoon;
-      if (!best || spread > best.spread) best = { h, spread, down: (toSystem + toMoon) / 2 };
-      if (spread >= FRAME_SPREAD) break;
-    }
-    // Look along the line halfway between the two, at the point where it meets the chart's axis.
+  // Go into one planet: stop close by, on its far side, so the Moon hangs in the distance.
+  function enter(id) {
+    const w = worlds.find((x) => x.id === id);
+    if (!w) return;
     view.auto = false; view.tilted = true;
-    glideTo({ az: Math.atan2(s.pos.z, s.pos.x), pol: Math.PI / 2 - best.down, dist: (back + r) / Math.cos(best.down), ty: best.h - (back + r) * Math.tan(best.down) });
+    glideTo({ az: w.moon ? view.az : Math.atan2(w.pos.z, w.pos.x) + 0.42, pol: 1.22, dist: w.radius * (5.4 + 2.2 * tall()) + 0.6, x: w.pos.x, y: w.pos.y, z: w.pos.z });
   }
+
   const ptrs = {};
-  let pinch = 0;
+  let pinch = 0, flying = null;
   // Clicking a planet picks it. A press that moves is a drag, not a click.
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   const planetAt = (e) => {
@@ -489,20 +434,22 @@ export function createChart({ stage, canvas, tags, sectors, tokens, unknownColor
     ndc.set(((e.clientX - box.left) / box.width) * 2 - 1, -((e.clientY - box.top) / box.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hit = ray.intersectObjects([moon, ...pickable], false)[0];
-    return hit ? (hit.object === moon ? { moon: true } : hit.object.userData.pick) : null;
+    return hit ? (hit.object === moon ? 'luna' : hit.object.userData.pick) : null;
   };
-  let press = null, hoverDue = null, lastClick = null;
+  let press = null, hoverDue = null;
   canvas.addEventListener('pointerdown', (e) => {
+    if (flying) return;
     press = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId }; // the event's own time, so a slow frame cannot stretch a click
     ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (flying) return;
     const p = ptrs[e.pointerId];
     if (!p) {
       // Not dragging: show a pointing hand over anything that can be picked.
       if (e.pointerType === 'mouse' && !hoverDue) {
-        hoverDue = requestAnimationFrame(() => { hoverDue = null; canvas.style.cursor = planetAt(e) ? 'pointer' : ''; });
+        hoverDue = requestAnimationFrame(() => { hoverDue = null; canvas.style.cursor = !flying && planetAt(e) ? 'pointer' : ''; });
       }
       return;
     }
@@ -526,94 +473,114 @@ export function createChart({ stage, canvas, tags, sectors, tokens, unknownColor
     const clicked = press && press.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 6 && e.timeStamp - press.t < 600;
     press = null;
     drop(e);
-    if (!clicked) return;
+    if (!clicked || flying) return;
     const hit = planetAt(e);
-    // A second click on the same spot within a moment is a double-click: frame the system,
-    // or go back to the opening view if it was the Moon. Works for a double tap too.
-    const now = e.timeStamp;
-    const twice = lastClick && now - lastClick.t < 450 && Math.hypot(e.clientX - lastClick.x, e.clientY - lastClick.y) < 30;
-    lastClick = twice ? null : { t: now, x: e.clientX, y: e.clientY };
-    if (twice) {
-      if (hit && hit.moon) reset(); else if (hit) frameSystem(hit.id);
-      return;
-    }
-    if (hit && onPick) onPick(hit);
+    if (hit) onPick(hit);
   });
   canvas.addEventListener('pointercancel', drop);
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => { if (flying) return; e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+
+  // Flight. While a flight is on, it owns the camera and the pointer.
+  function launch(from, to) {
+    if (flying) return;
+    glide = null;
+    canvas.style.cursor = '';
+    flying = createFlight({ THREE, scene, camera, stage, canvas, glowTexture, still, belt: [PLATE_RADIUS + 1.1, OUTER_RING - 2.4], hooks: flightHooks });
+    stage.classList.add('flying');
+    flying.setWorlds(worlds, lanes);
+    flying.start(from, to);
+    resize();
+  }
+  function endFlight() {
+    if (!flying) return;
+    flying.dispose();
+    flying = null;
+    stage.classList.remove('flying');
+    camera.fov = 38;
+    camera.up.set(0, 1, 0);
+    resize();
+  }
 
   const v3 = new THREE.Vector3();
-  const upright = new THREE.Quaternion(), turned = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
   let last = performance.now(), clock = 0;
   const frame = (now) => {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
-    if (!still) for (const s of spinners) s.g.rotation.y += s.v * dt;
     if (!still) {
       clock += dt;
       for (const t of twinkling) t.material.uniforms.uTime.value = clock;
       moon.rotation.y += 0.02 * dt;
       belt.rotation.y += 0.004 * dt;
+      for (const b of bodies) { b.turn += b.v * dt; b.mesh.rotation.y = b.turn; }
     }
     if (glide) {
       // By the clock, not by frames, so a slow device finishes the move in the same time.
-      if (glide.t < 1) { glide.start = glide.start || now; glide.t = Math.min(1, (now - glide.start) / 1100); }
+      if (glide.t < 1) { glide.start = glide.start || now; glide.t = Math.min(1, (now - glide.start) / 1300); }
       const k = glide.t < 0.5 ? 4 * glide.t ** 3 : 1 - Math.pow(-2 * glide.t + 2, 3) / 2; // ease in and out
-      for (const key of ['az', 'pol', 'dist', 'ty']) view[key] = glide.from[key] + (glide.to[key] - glide.from[key]) * k;
+      for (const key of KEYS) view[key] = glide.from[key] + (glide.to[key] - glide.from[key]) * k;
       if (glide.t >= 1) { const then = glide.then; glide = null; if (then) then(); }
     }
     if (skyFade >= 0 && skyFade < 1) { skyFade = Math.min(1, skyFade + dt / 1.4); skyMat.opacity = skyFade; }
-    // Undo the system's tilt and orbit for each logo planet, then turn it about the vertical.
-    for (const b of bodies) {
-      if (!still) b.turn += b.v * dt;
-      upright.copy(b.tilt.quaternion).multiply(b.spin.quaternion).invert();
-      b.mesh.quaternion.copy(upright).multiply(turned.setFromAxisAngle(Y, b.turn));
+    if (flying) {
+      flying.update(dt);
+    } else {
+      const sp = Math.sin(view.pol);
+      target.set(view.x, view.y, view.z);
+      camera.position.set(target.x + view.dist * sp * Math.cos(view.az), target.y + view.dist * Math.cos(view.pol), target.z + view.dist * sp * Math.sin(view.az));
+      camera.lookAt(target);
     }
-    const sp = Math.sin(view.pol);
-    target.y = view.ty;
-    camera.position.set(target.x + view.dist * sp * Math.cos(view.az), target.y + view.dist * Math.cos(view.pol), target.z + view.dist * sp * Math.sin(view.az));
-    camera.lookAt(target);
     camera.updateMatrixWorld();
 
-    // The selection ring circles the chosen system and always faces the viewer.
-    const cur = systems.find((s) => s.id === selected);
-    selRing.visible = !!cur;
+    // The selection ring circles the chosen planet and always faces the viewer.
+    const cur = worlds.find((w) => w.id === selected);
+    // From close by the planet fills the view and needs no ring.
+    selRing.visible = !!cur && !flying && camera.position.distanceTo(cur.pos) > cur.radius * 10;
     if (cur) {
       selRing.position.copy(cur.pos);
-      selRing.scale.setScalar(cur.extent + 0.55);
+      selRing.scale.setScalar(cur.radius * 1.3 + 0.12);
       selRing.quaternion.copy(camera.quaternion);
     }
 
-    // Labels: selected first, then Alliance before outer, then nearest. A label that
-    // would cover one already placed, sit under a control, or run off the edge of the
-    // stage fades out; the system stays reachable from the list and by turning the chart.
-    // The selected system's label always shows.
+    // Labels: selected first, then places, then nearest. A label that would cover one already placed, sit
+    // under a control, or run off the stage fades out; its planet stays in the list.
     const spots = [];
-    for (const s of systems) {
-      const el = tagEls[s.id];
+    for (const w of worlds) {
+      const el = tagEls[w.id];
       if (!el) continue;
-      if (!s.box) s.box = { w: el.offsetWidth, h: el.offsetHeight };
-      v3.copy(s.anchor).project(camera);
-      spots.push({ s, el, x: (v3.x * 0.5 + 0.5) * W, y: (-v3.y * 0.5 + 0.5) * H + 4, z: v3.z });
+      if (!w.box) w.box = { w: el.offsetWidth, h: el.offsetHeight };
+      v3.copy(w.anchor).project(camera);
+      spots.push({ w, el, x: (v3.x * 0.5 + 0.5) * W, y: (-v3.y * 0.5 + 0.5) * H + 4, z: v3.z });
     }
-    spots.sort((p, q) => (q.s.id === selected) - (p.s.id === selected) || p.s.outer - q.s.outer || p.z - q.z);
+    // Discs of the planets on screen, so a label is not drawn over a planet in front of it.
+    const tanHalf = Math.tan(rad(camera.fov / 2));
+    const discs = [];
+    for (const w of worlds) {
+      const far = camera.position.distanceTo(w.pos);
+      const r = (w.radius / Math.max(0.01, far) / tanHalf) * (H / 2);
+      v3.copy(w.pos).project(camera);
+      if (v3.z < 1) discs.push({ id: w.id, x: (v3.x * 0.5 + 0.5) * W, y: (-v3.y * 0.5 + 0.5) * H, r, far });
+    }
+    spots.sort((p, q) => (q.w.id === selected) - (p.w.id === selected) || !!q.w.place - !!p.w.place || p.z - q.z);
     const taken = dockBoxes.slice();
     for (const p of spots) {
-      const box = { l: p.x - p.s.box.w / 2 - 4, r: p.x + p.s.box.w / 2 + 4, t: p.y - 4, b: p.y + p.s.box.h + 4 };
+      // A place near the edge keeps its label, nudged inward.
+      if (p.w.place && p.z < 1 && p.x > 0 && p.x < W) p.x = Math.min(W - p.w.box.w / 2 - 6, Math.max(p.w.box.w / 2 + 6, p.x));
+      const box = { l: p.x - p.w.box.w / 2 - 4, r: p.x + p.w.box.w / 2 + 4, t: p.y - 4, b: p.y + p.w.box.h + 4 };
       const cut = box.l < -2 || box.r > W + 2 || box.t < -2 || box.b > H + 2;
-      const clash = p.s.id !== selected && (cut || taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t));
+      const behind = discs.some((d) => d.r > 36 && d.id !== p.w.id && d.far < camera.position.distanceTo(p.w.pos) && Math.hypot(p.x - d.x, p.y + 12 - d.y) < d.r);
+      const clash = p.z > 1 || cut || behind || taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t);
       p.el.classList.toggle('hid', clash);
-      if (!clash) taken.push(box);
+      if (clash) continue;
+      taken.push(box);
       p.el.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) translate(-50%,0)`;
-      p.el.style.zIndex = String(2000 - Math.round(p.z * 1000));
     }
-    // Place names sit above their point and give way to any system label over them.
+    // Quarter names give way to any planet label over them.
     for (const m of marks) {
       v3.copy(m.v).project(camera);
       const x = (v3.x * 0.5 + 0.5) * W, y = (-v3.y * 0.5 + 0.5) * H - 4;
       if (!m.box) m.box = { w: m.el.offsetWidth, h: m.el.offsetHeight };
       const box = { l: x - m.box.w / 2, r: x + m.box.w / 2, t: y - m.box.h, b: y };
-      const cut = box.l < 0 || box.r > W || box.t < 0 || box.b > H;
-      m.el.classList.toggle('hid', cut || taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t));
+      const cut = v3.z > 1 || box.l < 0 || box.r > W || box.t < 0 || box.b > H;
+      m.el.classList.toggle('hid', !!flying || cut || discs.some((d) => d.x + d.r > box.l && d.x - d.r < box.r && d.y + d.r > box.t && d.y - d.r < box.b) || taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t));
       m.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
     }
     renderer.render(scene, camera);
@@ -622,13 +589,14 @@ export function createChart({ stage, canvas, tags, sectors, tokens, unknownColor
   requestAnimationFrame(frame);
 
   return {
-    setSystems,
+    setWorlds,
     setSelected,
-    setLanes(on) { lanesOn = on; if (lanes) lanes.visible = on; },
-    // Replace the line under "The Moon Court".
-    setCourt(text) { court.sub.textContent = text; court.box = null; },
+    setLanes(on) { lanesOn = on; for (const l of lanes) l.mesh.visible = on; },
     zoom,
-    reset,
-    frame: frameSystem,
+    home,
+    enter,
+    launch,
+    endFlight,
+    flight: () => flying,
   };
 }

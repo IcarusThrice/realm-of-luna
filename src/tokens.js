@@ -32,6 +32,8 @@ const ABOUT = {
   'wETH.axl': 'Wrapped ether from Ethereum, bridged to Terra by Axelar.',
   ASTRO: 'The token of Astroport, the exchange most of these pools run on. Issued on Neutron.',
   'ASTRO.cw20': "Astroport's original token contract on Terra, since replaced by the ASTRO issued on Neutron.",
+  'ASTRO.terra': "An ASTRO issued on Terra by the contract that also administers Astroport's pools.",
+  PAWS: 'A community token on Terra.',
   xASTRO: "Staked ASTRO. It earns a share of Astroport's fees.",
   FUEL: 'The token of Boost DAO, issued on Neutron.',
   ROAR: 'The token of Lion DAO, a community group on Terra.',

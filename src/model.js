@@ -160,7 +160,7 @@ export function buildSystems(pools, live = {}, opts = {}) {
   for (const s of systems) {
     const perYear = emission[s.sector];
     s.take = ((opts.stakes || {})[s.id] || {}).take ?? null;
-    s.rewardRate = !s.outer && perYear > 0 && s.staked > 0 && s.fleet >= 0 ? (perYear * s.fleet * (lunaUsd || 1)) / s.staked : null;
+    s.rewardRate = !s.outer && perYear > 0 && s.staked > 0 && typeof s.fleet === 'number' && s.fleet >= 0 ? (perYear * s.fleet * (lunaUsd || 1)) / s.staked : null;
     s.yield = s.rewardRate == null ? null : s.rewardRate - (s.take || 0);
   }
 

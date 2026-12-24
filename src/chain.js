@@ -245,7 +245,8 @@ async function resolveGaugeAsset(asset) {
 }
 
 // The live Alliance: every asset in every gauge, with its share of that gauge's votes.
-// Returns { period, assets: [{ key, gauge, share, kind, pair, type, venue, symbol }] }.
+// Returns { period, voted, assets: [{ key, gauge, share, kind, pair, type, venue, symbol }] }.
+// voted is false, and every share null, when the gauge has no votes on record.
 export async function loadAlliance() {
   const gauges = await smart(ERIS_GAUGE, { distributions: {} });
   const flat = [];
@@ -254,6 +255,16 @@ export async function loadAlliance() {
     period = g.period;
     for (const a of g.assets) flat.push({ gauge: g.gauge, share: Number(a.distribution), asset: a.asset });
   }
+  // With no votes recorded the gauge lists nothing, but the staking contracts still know
+  // what is in each gauge. Read the list from them, with the vote share left unknown.
+  const voted = flat.length > 0;
+  if (!voted) {
+    await Promise.all(Object.entries(ERIS_STAKING).map(async ([gauge, contract]) => {
+      try {
+        for (const r of await smart(contract, { total_staked_balances: {} })) if (Number(r.asset.amount) > 0) flat.push({ gauge, share: null, asset: r.asset.info });
+      } catch (err) { /* this gauge stays unread */ }
+    }));
+  }
   const assets = [];
   await pooled(flat, 6, async (row) => {
     const info = await resolveGaugeAsset(row.asset);
@@ -261,7 +272,7 @@ export async function loadAlliance() {
   });
   // Keep the gauge's own order: most votes first within each gauge.
   assets.sort((x, y) => flat.findIndex((r) => (r.asset.cw20 || r.asset.native) === x.key) - flat.findIndex((r) => (r.asset.cw20 || r.asset.native) === y.key));
-  return { period, assets };
+  return { period, assets, voted };
 }
 
 // How much of each Alliance asset is staked through Eris. Each gauge has its own staking
@@ -477,4 +488,43 @@ export async function probeContract(address, hints = {}) {
     out.results[name] = text.length > 6000 ? { ...asked, truncated: text.slice(0, 6000) } : Object.keys(asked).length ? { ...asked, answer: res.data } : res.data;
   }
   return out;
+}
+
+// --- The chain's people: validators, votes and the forum -------------------------------------
+// Every active validator: { address, name, stake (in LUNA), commission }. Throws if unread.
+export async function loadValidators() {
+  const json = await lcdGet('/cosmos/staking/v1beta1/validators?status=BOND_STATUS_BONDED&pagination.limit=200');
+  return json.validators.map((v) => ({ address: v.operator_address, name: (v.description && v.description.moniker) || 'Unnamed validator', stake: Number(v.tokens) / 1e6, commission: Number(v.commission.commission_rates.rate) }));
+}
+
+// Proposals being voted on now, and those still gathering their deposit. Each has
+// { id, title, voting, ends, thread, yes }: ends in ms, thread is its forum link if it names
+// one, yes the share of yes among yes, no and veto votes (null before voting). Throws if unread.
+export async function loadProposals() {
+  const read = async (status) => (await lcdGet(`/cosmos/gov/v1/proposals?proposal_status=${status}&pagination.limit=20&pagination.reverse=true`)).proposals || [];
+  const [voting, waiting] = await Promise.all([read(2), read(1)]);
+  return Promise.all([...voting, ...waiting].map(async (p) => {
+    const live = p.status === 'PROPOSAL_STATUS_VOTING_PERIOD';
+    const out = { id: Number(p.id), title: p.title || `Proposal ${Number(p.id)}`, voting: live, ends: Date.parse(live ? p.voting_end_time : p.deposit_end_time) || 0, thread: null, yes: null };
+    const link = `${p.metadata || ''} ${p.summary || ''}`.match(/https:\/\/forum\.phoenix\.money\/t\/[A-Za-z0-9/_-]+/);
+    if (link) out.thread = link[0];
+    if (live) {
+      try {
+        const t = (await lcdGet(`/cosmos/gov/v1/proposals/${out.id}/tally`)).tally;
+        const yes = Number(t.yes_count), against = Number(t.no_count) + Number(t.no_with_veto_count);
+        if (yes + against > 0) out.yes = yes / (yes + against);
+      } catch (err) { /* shown without a tally */ }
+    }
+    return out;
+  }));
+}
+
+// The forum's newest topics through this site's own /api/forum, or null if unreachable.
+export async function loadForum() {
+  try {
+    const json = await getJson(new URL('/api/forum', location.href).href, 8000);
+    return Array.isArray(json.topics) && json.topics.length ? json.topics : null;
+  } catch (err) {
+    return null;
+  }
 }

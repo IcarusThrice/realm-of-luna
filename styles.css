@@ -42,14 +42,14 @@ button, a { font: inherit; color: inherit; }
 .tag { position: absolute; left: 0; top: 0; pointer-events: auto; min-height: 34px; padding: 4px 9px 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; background: var(--plate); border: 1px solid var(--line); border-radius: 2px; cursor: pointer; white-space: nowrap; will-change: transform; }
 .tag b { font-family: var(--data); font-weight: 500; line-height: 1.2; }
 .tag span { font-family: var(--data); font-size: 11px; color: var(--dim); }
-.tag i { font-style: normal; font-family: var(--data); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--brass); }
+.tag i { font-style: normal; font-family: var(--data); font-size: 11px; color: var(--brass); }
 .tag i { display: none; }
 .tag:hover i, .tag:focus-visible i, .tag[aria-pressed="true"] i { display: block; }
 .tag { transition: opacity 0.15s; }
 .tag.hid { opacity: 0; pointer-events: none; }
 .tag b { font-size: 13px; }
-.tag.outer { border-style: dashed; }
-.tag.outer b { color: var(--dim); }
+.tag.place { background: #1a2338; border-color: #46536f; }
+.tag.place i { display: block; color: var(--dim); letter-spacing: 0; text-transform: none; font-family: var(--body); font-size: 12px; }
 .tag.ghost b { color: var(--dim); font-style: italic; }
 .tag:hover { border-color: var(--dim); }
 .tag[aria-pressed="true"] { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass); }
@@ -175,3 +175,93 @@ button, a { font: inherit; color: inherit; }
 .fold[open] summary::after { content: "\2212"; }
 .fold[open] summary { margin-bottom: 10px; }
 .dock.tl { flex-wrap: wrap; }
+
+/* --- One planet per coin: the reading panel ------------------------------------------------ */
+.panel:focus { outline: none; }
+.panel section { display: flex; flex-direction: column; }
+.panel section > .about { margin-bottom: 8px; }
+.about.small { font-size: 13px; margin-top: 10px; }
+.crumb { align-self: flex-start; min-height: 40px; margin: -8px 0 -8px -8px; padding: 0 8px; background: none; border: 0; cursor: pointer; font-family: var(--data); font-size: 13px; color: var(--brass); }
+.crumb:hover { text-decoration: underline; text-underline-offset: 3px; }
+.fly, .primary { min-height: 46px; padding: 0 18px; background: var(--brass); color: var(--void); border: 1px solid var(--brass); border-radius: 2px; cursor: pointer; font-family: var(--body); font-size: 16px; font-weight: 700; }
+.fly { width: 100%; }
+.fly:hover, .primary:hover { filter: brightness(1.12); }
+.chips img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; margin: 0 7px 0 -3px; vertical-align: -5px; }
+.chips button.stamped { border-color: #6d5c34; }
+.chips button.stamped::after { content: "\2713"; margin-left: 7px; color: var(--brass); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 1px 14px; width: 100%; padding: 10px 0; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; text-decoration: none; cursor: pointer; }
+.row:last-of-type { border-bottom: 1px solid var(--line); }
+.row .r-title { font-weight: 500; overflow-wrap: anywhere; }
+.row .r-right { font-family: var(--data); font-size: 13px; font-variant-numeric: tabular-nums; }
+.row small { grid-column: 1 / -1; font-size: 13px; color: var(--dim); }
+.row:not(.flat):hover .r-title { color: var(--brass); }
+.row.flat { cursor: default; }
+.mark-row .r-title { color: var(--brass); }
+.chips + .row { margin-top: 12px; }
+.version { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.version img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
+.version > div { grid-column: 2; }
+.version b { font-weight: 500; }
+.version small { display: block; font-size: 13px; color: var(--dim); }
+.version > span { font-family: var(--data); font-size: 13px; }
+.version .addr { margin-top: 6px; }
+.addr code { flex: 0 1 auto; }
+.version .addr button { min-height: 32px; }
+.acts:empty { display: none; }
+.acts a { min-height: 46px; font-weight: 700; }
+section > .acts { margin-top: 12px; }
+
+/* --- Flight ----------------------------------------------------------------------------------- */
+.dock .primary { font-family: var(--body); font-size: 15px; background: var(--brass); border-color: var(--brass); }
+.cockpit { display: none; }
+.flying .cockpit { display: block; position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.flying .map-only { display: none; }
+.flying .tag { pointer-events: none; opacity: 0.86; background: rgba(12, 17, 29, 0.72); }
+.flying .tag.hid { opacity: 0; }
+.flying canvas, .flying canvas:active { cursor: crosshair; touch-action: none; }
+.cockpit button { pointer-events: auto; min-height: 44px; padding: 0 13px; background: rgba(12, 17, 29, 0.85); border: 1px solid #46536f; border-radius: 2px; cursor: pointer; font-size: 14px; color: var(--ink); }
+.cockpit button:hover { border-color: var(--dim); }
+.cockpit button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
+.cockpit button.primary { background: var(--brass); color: var(--void); font-size: 16px; }
+.f-top { position: absolute; left: 14px; right: 14px; top: 14px; display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+.f-goal { display: grid; grid-template-columns: auto auto; gap: 0 12px; align-items: baseline; margin-right: auto; padding: 5px 12px; background: rgba(12, 17, 29, 0.85); border-left: 3px solid var(--brass); }
+.f-goal small { grid-column: 1 / -1; font-size: 12px; color: var(--dim); }
+.f-goal b { font-family: var(--display); font-weight: 400; font-size: 19px; line-height: 1.1; }
+.f-goal span { font-family: var(--data); font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.f-say { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); margin: 0; max-width: 88%; text-align: center; font-family: var(--display); font-size: 21px; text-shadow: 0 0 3px #05070f, 0 0 12px #05070f; }
+.f-gauges { position: absolute; left: 14px; bottom: 14px; margin: 0; display: flex; gap: 20px; padding: 8px 14px; background: rgba(12, 17, 29, 0.85); }
+.f-gauges dt { font-size: 12px; color: var(--dim); }
+.f-gauges dd { margin: 0; font-family: var(--data); font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#f-shield { color: #7fd0c2; letter-spacing: 2px; }
+#f-shield[data-n="1"] { color: #ff8a7a; }
+.f-hold { position: absolute; right: 14px; bottom: 14px; display: none; gap: 10px; }
+.f-hold button { width: 72px; height: 72px; border-radius: 50%; padding: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+.f-keys { position: absolute; right: 14px; bottom: 14px; margin: 0; font-size: 13px; color: var(--dim); text-shadow: 0 0 4px #05070f; }
+.f-ground { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); display: none; align-items: center; gap: 16px; padding: 10px 10px 10px 18px; background: rgba(12, 17, 29, 0.92); border: 1px solid var(--brass); white-space: nowrap; }
+.f-ground b { font-family: var(--display); font-weight: 400; font-size: 19px; }
+.landed .f-ground { display: flex; }
+.landed .f-hold, .landed .f-keys { display: none !important; }
+.f-mark { position: absolute; left: 0; top: 0; width: 46px; height: 46px; border: 2px solid var(--brass); border-radius: 50%; }
+.f-mark span { display: none; }
+.f-mark.off { border-color: transparent; }
+.f-mark.off span { display: block; position: absolute; right: 0; top: 50%; border: 11px solid transparent; border-left: 18px solid var(--brass); border-right: 0; transform: translateY(-50%); }
+@media (pointer: coarse) { .f-hold { display: flex; } .f-keys { display: none; } }
+@media (max-width: 860px) {
+  .flying .f-keys { display: none; }
+  .stage.flying { height: 78vh; height: 78svh; }
+}
+@media (max-width: 560px) {
+  .f-top button { min-height: 40px; padding: 0 9px; font-size: 13px; }
+  .f-goal { flex: 1 0 100%; margin: 0; grid-template-columns: 1fr auto; }
+  .f-gauges { gap: 12px; padding: 6px 10px; }
+  .f-gauges dd { font-size: 13px; }
+  .f-hold button { width: 62px; height: 62px; }
+  .f-hold { bottom: 70px; }
+  .f-say { font-size: 17px; top: 30%; }
+  .dock.tl { gap: 6px; }
+}
+
+/* Slim labels, so more of them fit on the whole map. */
+.tag { min-height: 26px; padding: 2px 8px 3px; }
+.tag b { font-size: 12px; }
+.landed .tag[aria-pressed="true"] { opacity: 0; }

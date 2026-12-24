@@ -1,0 +1,186 @@
+// One planet per coin. Turns the pools the chart reads into planets, the lanes between them,
+// and a fixed place for each on the map. Pure functions and curated lists: no DOM, no network.
+import { KNOWN_ASSETS } from './config.js';
+import { symbolForKey } from './logos.js';
+import { PLATE_RADIUS } from './model.js';
+
+// The four quarters of the plate, by what kind of coin lives there.
+export const ZONES = {
+  staked: { name: 'Staked LUNA', color: '#e0975a', from: 0, span: 90 },
+  money: { name: 'Dollars and euros', color: '#5fb5a6', from: 90, span: 90 },
+  big: { name: 'Coins from other chains', color: '#8f9be0', from: 180, span: 90 },
+  local: { name: 'Terra projects', color: '#c98fd0', from: 270, span: 90 },
+};
+
+// Each planet and the versions of its coin it gathers, main version first. A coin that
+// reached Terra by two bridges, or that has a staked form, is still one planet.
+// The order here is the order around the zone, so planets never move between visits.
+export const PLANETS = [
+  { name: 'bLUNA', zone: 'staked', symbols: ['bLUNA'] },
+  { name: 'ampLUNA', zone: 'staked', symbols: ['ampLUNA'] },
+  { name: 'stLUNA', zone: 'staked', symbols: ['stLUNA'] },
+  { name: 'arbLUNA', zone: 'staked', symbols: ['arbLUNA'] },
+  { name: 'LunaX', zone: 'staked', symbols: ['LunaX'] },
+  { name: 'USDT', zone: 'money', symbols: ['USDT', 'USDT.axl'], about: "Tether's US dollar stablecoin." },
+  { name: 'USDC', zone: 'money', symbols: ['USDC.inj', 'USDC.noble', 'USDC.axl'], about: "Circle's US dollar stablecoin. It reached Terra by three different roads, so there are three versions." },
+  { name: 'EURe', zone: 'money', symbols: ['EURe'] },
+  { name: 'SOLID', zone: 'money', symbols: ['SOLID'] },
+  { name: 'wBTC', zone: 'big', symbols: ['wBTC.atom', 'wBTC.axl', 'wBTC.creda.a'], about: 'Bitcoin, wrapped so it can live on Terra.' },
+  { name: 'PAXG', zone: 'big', symbols: ['PAXG'] },
+  { name: 'ATOM', zone: 'big', symbols: ['ATOM', 'dATOM', 'stATOM'], about: 'The native coin of the Cosmos Hub, with two staked versions.' },
+  { name: 'INJ', zone: 'big', symbols: ['INJ'] },
+  { name: 'ETH', zone: 'big', symbols: ['wstETH', 'wETH.axl'], about: 'Ether from Ethereum, in a staked and a plain version.' },
+  { name: 'ASTRO', zone: 'local', symbols: ['ASTRO', 'ASTRO.terra', 'ASTRO.cw20', 'xASTRO'], about: 'The token of Astroport, the exchange most of these pools run on. Its versions trade at very different prices, so check which one you hold.' },
+  { name: 'DEEPSTATE', zone: 'local', symbols: ['DEEPSTATE'] },
+  { name: 'CAPA', zone: 'local', symbols: ['CAPA', 'ampCAPA'], about: 'The governance token of Capapult, the protocol behind SOLID.' },
+  { name: 'FUEL', zone: 'local', symbols: ['FUEL'] },
+  { name: 'ROAR', zone: 'local', symbols: ['ROAR', 'ampROAR'], about: 'The token of Lion DAO, a community group on Terra.' },
+  { name: 'VKR', zone: 'local', symbols: ['VKR'] },
+  { name: 'PAWS', zone: 'local', symbols: ['PAWS'] },
+];
+
+// Planets that are places, not coins. They ride the outer orbit.
+const icon = (ground, art) => 'data:image/svg+xml,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><circle cx="128" cy="128" r="128" fill="${ground}"/><g fill="none" stroke="#fff6df" stroke-width="13" stroke-linejoin="round" stroke-linecap="round">${art}</g></svg>`);
+export const PLACE_ORBIT = PLATE_RADIUS + 5.8;
+export const PLACES = [
+  { id: 'forum', name: 'Forum', color: '#b4552f', size: 1.35, deg: 100, y: 1.8, note: 'Props and ideas', logo: icon('#b4552f', '<path d="M62 78h132v78h-70l-32 30v-30H62z"/><path d="M90 106h76M90 130h48"/>') },
+  { id: 'validators', name: 'Validators', color: '#3d6ea8', size: 1.35, deg: 28, y: 1.2, note: 'Who runs the chain', logo: icon('#3d6ea8', '<path d="M128 52l62 24v48c0 40-28 66-62 80-34-14-62-40-62-80V76z"/><path d="M100 126l20 20 38-40"/>') },
+  { id: 'exchanges', name: 'Exchanges', color: '#2f7d6b', size: 1.15, deg: 316, y: 2.1, note: 'Where coins trade', logo: icon('#2f7d6b', '<path d="M68 104h112l-30-30M188 152H76l30 30"/>') },
+  { id: 'apps', name: 'Apps', color: '#6a55b0', size: 1.15, deg: 244, y: 1.4, note: 'What you can use', logo: icon('#6a55b0', '<path d="M72 72h44v44H72zM140 72h44v44h-44zM72 140h44v44H72zM140 140h44v44h-44z"/>') },
+  { id: 'nfts', name: 'NFTs', color: '#a8427a', size: 1.05, deg: 172, y: 2.3, note: 'Art and collectibles', logo: icon('#a8427a', '<path d="M64 72h128v112H64z"/><path d="M80 164l34-40 24 26 16-16 22 30"/><circle cx="154" cy="102" r="9"/>') },
+];
+
+const planetBySymbol = new Map(PLANETS.flatMap((p) => p.symbols.map((s) => [s, p])));
+
+// The name this project gives a token. A token read from the chain is named by its key only:
+// anyone can mint a token and call it USDC. With no key, the name came from our own list.
+// boneLUNA is the older name of bLUNA, so the two are one coin.
+const ownName = (key, symbol) => {
+  const name = key ? (KNOWN_ASSETS[key] && KNOWN_ASSETS[key].symbol) || symbolForKey(key) || null : symbol;
+  return name === 'boneLUNA' ? 'bLUNA' : name;
+};
+
+// Which planet a token belongs to: 'luna' for the Moon, a planet's name, or 'key:...' for a
+// token this project has not named, which gets a planet of its own among the projects.
+export function planetIdFor(key, symbol) {
+  const own = ownName(key, symbol);
+  if (own === 'LUNA') return 'luna';
+  const p = own && planetBySymbol.get(own);
+  if (p) return p.name;
+  return key ? 'key:' + key : own ? 'name:' + own : null;
+}
+
+// Every planet, its versions, its pools, and the lanes that join planets.
+//   systems  from buildSystems()      tokens  from tokenIndex()
+// Returns { planets, lanes }. A planet has: id, name, zone, moon, about, forms (one per
+// version seen: symbol, key, token), pools (deepest first), value (what it holds across
+// pools), live. A lane joins two different planets once, however many pools they share.
+export function buildWorlds(systems, tokens = {}) {
+  const planets = new Map();
+  const ensure = (id, symbol) => {
+    if (!planets.has(id)) {
+      const own = PLANETS.find((p) => p.name === id);
+      planets.set(id, { id, name: id === 'luna' ? 'LUNA' : own ? own.name : symbol, zone: own ? own.zone : 'local', moon: id === 'luna', about: (own && own.about) || '', forms: [], pools: [], value: 0, live: false });
+    }
+    return planets.get(id);
+  };
+  ensure('luna', 'LUNA');
+  const lanes = new Map();
+  for (const s of systems) {
+    const ends = [];
+    for (const [i, sym] of [s.a, s.b].entries()) {
+      const key = (s.keys && s.keys[i]) || null;
+      if (!sym || (!key && /^(Pool |Unread)/.test(sym))) continue; // nothing is known about it yet
+      const id = planetIdFor(key, sym);
+      if (!id) continue;
+      const p = ensure(id, sym);
+      ends.push(id);
+      const name = ownName(key, sym) || sym;
+      let f = p.forms.find((x) => (key && x.key ? x.key === key : x.symbol === name));
+      if (!f) { f = { symbol: name, key: null, token: null }; p.forms.push(f); }
+      if (key) { f.key = key; f.token = tokens[key] || null; }
+      if (!p.pools.includes(s)) p.pools.push(s);
+    }
+    if (ends.length === 2 && ends[0] !== ends[1]) {
+      const id = ends.slice().sort().join(' ');
+      const lane = lanes.get(id) || { id, from: ends[0], to: ends[1], value: 0, live: false, pools: [] };
+      lane.pools.push(s.id);
+      if (s.live) { lane.live = true; lane.value += s.value; }
+      lanes.set(id, lane);
+    }
+  }
+  for (const p of planets.values()) {
+    const own = PLANETS.find((x) => x.name === p.id);
+    const rank = (f) => { const i = own ? own.symbols.indexOf(f.symbol) : 0; return i < 0 ? 99 : i; };
+    p.forms.sort((a, b) => rank(a) - rank(b));
+    p.pools.sort((a, b) => (b.value || 0) - (a.value || 0));
+    for (const f of p.forms) if (f.token) { p.value += f.token.value; if (f.token.price != null) p.live = true; }
+  }
+  return { planets: Array.from(planets.values()), lanes: Array.from(lanes.values()) };
+}
+
+// Put every planet in its zone. Positions depend only on the lists above, never on live
+// numbers, so the map looks the same each visit. Size follows value held in pools.
+const RINGS = [6.8, 12.6, 9.7];
+const FIRST_RING = { staked: 0, money: 1, big: 0, local: 2 }; // the combination that keeps planets furthest apart
+const LIFT = [0.5, 1.5, 0.95, 1.9, 0.7];
+export function layoutWorlds(planets) {
+  const order = (p) => { const i = PLANETS.findIndex((x) => x.name === p.id); return i < 0 ? 999 : i; };
+  const top = Math.max(0, ...planets.filter((p) => !p.moon).map((p) => p.value));
+  for (const [zone, z] of Object.entries(ZONES)) {
+    const list = planets.filter((p) => !p.moon && p.zone === zone).sort((a, b) => order(a) - order(b) || (a.id < b.id ? -1 : 1));
+    list.forEach((p, i) => {
+      p.deg = z.from + z.span * (i + 0.5) / list.length;
+      p.r = RINGS[(i + FIRST_RING[zone]) % RINGS.length];
+      p.y = 1.3 + LIFT[i % LIFT.length];
+      p.size = 0.55 + (top > 0 && p.value > 0 ? 0.9 * Math.pow(p.value / top, 0.3) : 0);
+    });
+  }
+  return planets;
+}
+
+// Pools too small to be worth a row are counted, not listed.
+export function splitPools(pools, floor = 25) {
+  const shown = pools.filter((s) => !(s.live && s.unit === 'USD' && s.value < floor));
+  return { shown, hidden: pools.length - shown.length };
+}
+
+// Validators, biggest first, with how few of them hold a third of the stake: the share that
+// could halt the chain by going offline together.
+export function rankValidators(rows) {
+  const list = rows.filter((v) => v.stake > 0).sort((a, b) => b.stake - a.stake);
+  const total = list.reduce((t, v) => t + v.stake, 0);
+  let run = 0, third = 0;
+  list.forEach((v, i) => { v.rank = i + 1; v.share = v.stake / total; if (run <= total / 3) { run += v.stake; third = i + 1; } });
+  return { list, total, third };
+}
+
+// A clean forum topic: only the fields used, linked only to our forum, never used as markup.
+export const FORUM = 'https://forum.phoenix.money';
+const CATEGORIES = { 4: 'General', 5: 'Proposals', 6: 'Ideas', 7: 'Announcements', 8: 'Validators' };
+export function cleanTopics(topics) {
+  return (Array.isArray(topics) ? topics : [])
+    .filter((t) => t && Number.isInteger(t.id) && typeof t.title === 'string')
+    .map((t) => ({ id: t.id, title: t.title.trim(), replies: Math.max(0, (Number(t.posts) || 1) - 1), category: CATEGORIES[t.category] || 'General', at: Date.parse(t.at) || 0, url: `${FORUM}/t/${t.id}` }))
+    .sort((a, b) => b.at - a.at);
+}
+
+// Apps, exchanges and marketplaces. Every link here was opened on this date.
+export const CHECKED = '24 December 2026';
+export const APPS = [
+  { name: 'Eris Protocol', url: 'https://www.erisprotocol.com/terra/amplifier/LUNA', about: 'Turns LUNA into ampLUNA and arbLUNA, and runs the Liquidity Alliance.' },
+  { name: 'Solid', url: 'https://app.solidcapa.com', about: 'Borrow the SOLID dollar against coins you deposit. From Capapult.' },
+  { name: 'Creda', url: 'https://creda.finance', about: 'A money market: lend coins, or borrow against them.' },
+  { name: 'DAO DAO', url: 'https://daodao.zone/dao/terra', about: 'Where community groups vote and hold shared funds.' },
+  { name: 'Luna Watchtower', url: 'https://icarusthrice.github.io/luna-watchtower/', about: 'A wallet checkup for Terra. Made by Deep State, the team behind this map.' },
+  { name: 'Deep State Luna', url: 'https://deepstateluna.com', about: 'The community validator behind this map, with a token scanner.' },
+];
+export const EXCHANGES = [
+  { venue: 'Astroport', url: 'https://app.astroport.fi', about: "Terra's main exchange." },
+  { venue: 'SkeletonSwap', url: 'https://skeletonswap.backbonelabs.io/terra/swap', about: "BackBone Labs' exchange." },
+];
+export const NFTS = [
+  { name: 'Openfields NFT', url: 'https://nft.openfields.app/', about: 'A marketplace for collections on Terra. It used to be called Atrium.' },
+  { name: 'BackBone Labs', url: 'https://app.backbonelabs.io', about: 'NFT tools and liquid staking across several Cosmos chains, Terra included.' },
+];
