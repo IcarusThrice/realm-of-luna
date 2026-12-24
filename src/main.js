@@ -8,7 +8,7 @@ import { ZONES, PLACES, PLACE_ORBIT, APPS, EXCHANGES, NFTS, CHECKED, FORUM, buil
 import { TOPICS, COPIED } from './forum-copy.js';
 import { createChart } from './scene.js';
 import { logoFor, keysForSymbol } from './logos.js';
-import { tokenKind, tokenAbout, marketId, MARKET_IDS } from './tokens.js';
+import { tokenKind, tokenAbout, tokenNotice, marketId, MARKET_IDS } from './tokens.js';
 
 const $ = (id) => document.getElementById(id);
 const EXPLORER = 'https://chainsco.pe/terra2';
@@ -179,6 +179,12 @@ function row({ title, right, sub, on, href, mark }) {
   const kids = [h('span', { class: 'r-title' }, title), right != null && h('span', { class: 'r-right' }, right), sub && h('small', {}, sub)];
   return href ? h('a', { class: 'row' + (mark ? ' mark-row' : ''), href, target: '_blank', rel: 'noopener' }, ...kids) : h('button', { type: 'button', class: 'row' + (mark ? ' mark-row' : ''), on }, ...kids);
 }
+// Warnings for coins whose bridge or issuer is closing, one per event.
+function notices(keys) {
+  const by = new Map();
+  for (const key of keys) { const n = tokenNotice(key); if (n) { if (!by.has(n.id)) by.set(n.id, { ...n, symbols: new Set() }); by.get(n.id).symbols.add(n.symbol); } }
+  return Array.from(by.values(), (n) => h('div', { class: 'alert' }, h('b', {}, n.title), h('p', {}, `Affects ${Array.from(n.symbols).join(', ')}. ${n.text} `, link(n.url, 'Read the notice'))));
+}
 const poolRow = (s) => row({
   title: pairName(s), right: s.live ? formatMass(s.value, s.unit) : s.amounts ? `${formatAmount(s.amounts[0].amount)}` : settled ? 'Not read' : '\u2026',
   sub: [s.kind === 'single' ? 'Staked on its own' : s.venue, !s.outer && s.stakedShare > 0 && s.kind !== 'single' && `${percent(s.stakedShare)} staked in the Alliance`].filter(Boolean).join(' \u00b7 '),
@@ -202,12 +208,14 @@ function homePage() {
   const chip = (id, name, logo) => h('button', { type: 'button', class: stamps.has(id) ? 'stamped' : null, title: stamps.has(id) ? 'You have landed here' : null, on: () => open(id) }, logo && h('img', { src: logo, alt: '' }), name);
   const luna = lunaToken();
   const gaps = priceGaps(tokens);
+  const closing = notices(Object.keys(tokens));
   return [
     head({ name: 'Pick a planet', about: 'Each coin is one planet. The bigger it is, the more money sits in its pools. The gold lanes show which coins trade with each other.' }),
     chart && !chart.flight() && h('button', { type: 'button', class: 'fly', on: () => board() }, 'Fly the ship'),
     section('Places', h('div', { class: 'chips' }, PLACES.map((p) => chip('place:' + p.id, p.name, p.logo)))),
     section('Out there', row({ title: 'The Kraken', right: tamed ? 'Won over' : 'Not met', sub: tamed ? 'It flies with you when you come near' : 'Lives in the dust belt. Bring your shields', on: () => open('kraken') }),
       signals.length ? [h('p', { class: 'about small' }, 'Signals you picked up. Each is a pool whose price is out of line with the others:'), signals.map(signalRow)] : h('p', { class: 'about small' }, 'Green gems on the lanes mark pools whose price is out of line. Fly through one to read it.')),
+    closing.length > 0 && section('Closing down', closing),
     section('Coins', h('div', { class: 'list' },
       h('div', { class: 'chips' }, chip('luna', 'LUNA', logoFor('uluna', 'LUNA'))),
       Object.entries(ZONES).map(([key, z]) => {
@@ -255,6 +263,7 @@ function planetPage(id) {
   return [
     back('Whole map', goHome),
     head({ eyebrow: p.moon ? 'The Moon' : (ZONES[p.zone] || {}).name, name: p.name, logo: logoOf(p), about: p.about || (f && f.key && tokenAbout(f.key)) || (f && f.key ? 'This map has no description for this token. It is shown under the name its own contract reports.' : '') }),
+    notices(p.forms.map((x) => x.key)),
     flyButton(id),
     facts,
     p.forms.length > 1 && section('Versions', h('p', { class: 'about' }, 'Same coin, different token. Check which one a pool or app wants.'), p.forms.map(versionRow)),
@@ -319,6 +328,7 @@ function poolPage(id) {
   return [
     leave,
     head({ eyebrow: single ? 'Staked on its own' : `${s.venue} ${POOL_TYPES[s.type] || 'pool'}`, name: pairName(s), about: single ? 'A single coin staked in the Alliance, with no pool.' : 'People put both coins in. Traders swap one for the other and pay a small fee.' }),
+    notices(s.keys || []),
     h('dl', { class: 'stats' },
       stat(single ? 'Staked' : 'In the pool', held, s.live ? formatMass(s.value, s.unit) : s.amounts ? 'No price' : settled ? 'Not read' : '\u2026'),
       s.quote && stat('Trading fee', 'Taken from each swap', percent(s.quote.fee)),

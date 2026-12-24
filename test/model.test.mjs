@@ -463,3 +463,15 @@ test('the dollar price of LUNA comes straight from the pool that holds both', ()
   ].map((p) => ({ ...p, assets: p.assets.map((a) => ({ ...a, key: a.symbol === 'LUNA' ? 'uluna' : a.key })) }));
   assert.equal(priceByKey(pools, { first: 'key-USD' })['key-USD'], 10);
 });
+
+test('closing coins carry a notice, found by address and worded for the date', async () => {
+  const { tokenNotice } = await import('../src/tokens.js');
+  const { KNOWN_ASSETS, USDC_INJ } = await import('../src/config.js');
+  const key = (s) => Object.keys(KNOWN_ASSETS).find((k) => KNOWN_ASSETS[k].symbol === s);
+  const early = Date.UTC(2026, 11, 25), late = Date.UTC(2027, 1, 1);
+  assert.match(tokenNotice(key('USDC.axl'), early).text, /must be bridged out before January 14, 2027/);
+  assert.match(tokenNotice(key('USDC.axl'), late).text, /deadline .* was/);
+  assert.equal(tokenNotice(key('stLUNA'), early).id, 'stride');
+  assert.equal(tokenNotice(USDC_INJ, early), null);
+  assert.equal(tokenNotice('factory/terra1x/USDC.axl', early), null);
+});

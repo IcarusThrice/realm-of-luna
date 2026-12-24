@@ -10,7 +10,7 @@ const ABOUT = {
   ampLUNA: "Eris Protocol's liquid-staked LUNA. Staking rewards compound into it, so one ampLUNA is worth more LUNA over time.",
   arbLUNA: "A share of Eris Protocol's arbitrage vault, which holds LUNA.",
   bLUNA: "BackBone Labs' liquid-staked LUNA.",
-  stLUNA: "Stride's liquid-staked LUNA, issued on Stride and sent to Terra over IBC.",
+  stLUNA: "Stride's liquid-staked LUNA, sent to Terra over IBC. Stride has closed.",
   LunaX: "Stader's liquid-staked LUNA.",
   'USDC.inj': 'USD Coin, the US dollar stablecoin from Circle, as issued on Injective and sent to Terra over IBC.',
   'USDC.noble': 'USD Coin, the US dollar stablecoin from Circle, as issued on Noble and sent to Terra over IBC.',
@@ -23,7 +23,7 @@ const ABOUT = {
   ampCAPA: "Eris Protocol's liquid-staked CAPA.",
   ATOM: 'The native coin of the Cosmos Hub.',
   dATOM: "Drop's liquid-staked ATOM, issued on Neutron.",
-  stATOM: "Stride's liquid-staked ATOM.",
+  stATOM: "Stride's liquid-staked ATOM. Stride has closed.",
   INJ: 'The native coin of Injective.',
   PAXG: 'Paxos Gold. Each token stands for one troy ounce of gold held in a vault.',
   'wBTC.atom': 'Wrapped Bitcoin, a token backed one-to-one by bitcoin, bridged to Terra.',
@@ -65,6 +65,30 @@ export function tokenKind(key) {
   if (key.startsWith('factory/')) return 'Issued on Terra by a contract';
   if (key.startsWith('terra1')) return 'Contract token on Terra';
   return 'Token on Terra';
+}
+
+// Coins whose bridge or issuer is closing. Checked on 24 December 2026 against the linked pages.
+// `until` is when the wording changes from `before` to `after`.
+const AXELAR = {
+  id: 'axelar', title: 'Axelar is leaving Terra', until: Date.UTC(2027, 0, 14), url: 'https://www.axelar.network/blog/discontinuing-23-chain-integrations',
+  before: 'Coins that came through Axelar must be bridged out before January 14, 2027. After that, Axelar says they can no longer be bridged.',
+  after: "Axelar's deadline to bridge these coins out of Terra was January 14, 2027. Check with Axelar before you buy or hold them.",
+};
+const NOBLE = {
+  id: 'noble', title: "Circle is pausing Noble's USDC", until: Date.UTC(2027, 0, 12), url: 'https://x.com/cosmoshub/status/2098085683390751081',
+  before: 'It is set to pause on January 12, 2027. USDC still inside a pool then does not qualify for a manual refund from Circle. USDC from Injective (USDC.inj) is not affected.',
+  after: "Circle's date for pausing this USDC was January 12, 2027. Check with Circle about refunds before you buy or hold it. USDC from Injective (USDC.inj) is a different version.",
+};
+const STRIDE = {
+  id: 'stride', title: 'Stride has closed', until: 0, url: 'https://app.stride.zone/?chain=LUNA',
+  after: 'Its staked coins no longer earn rewards. Stride says they do not expire and are redeemed on Osmosis at a fixed rate, with no deadline.',
+};
+const CLOSING = { 'USDC.axl': AXELAR, 'USDT.axl': AXELAR, 'wBTC.axl': AXELAR, 'wETH.axl': AXELAR, 'wBNB.axl': AXELAR, 'USDC.noble': NOBLE, stLUNA: STRIDE, stATOM: STRIDE };
+
+// The notice for a token, by its address and never by name, or null.
+export function tokenNotice(key, now = Date.now()) {
+  const sym = key && KNOWN_ASSETS[key] && KNOWN_ASSETS[key].symbol, n = sym && CLOSING[sym];
+  return n ? { id: n.id, title: n.title, url: n.url, symbol: sym, over: now >= n.until, text: now < n.until ? n.before : n.after } : null;
 }
 
 // The sentence for a token read from the chain, or '' when this project has not named it.

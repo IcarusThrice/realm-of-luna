@@ -1,6 +1,6 @@
 // Lists every Astroport pair with its reserves, deepest first. Read-only.
 import { FACTORIES, ESTIMA_FACTORY, PEGS, USDC_INJ, ERIS_CONTRACTS, ERIS_GAUGE, PROBE_PATHS } from './config.js';
-import { listFactoryPairs, smart, loadPool, redeemRates, probeContract, rpcSmart, lcdGet } from './chain.js';
+import { loadAlliance, listFactoryPairs, smart, loadPool, redeemRates, probeContract, rpcSmart, lcdGet } from './chain.js';
 import { rankByDepth, formatAmount } from './model.js';
 import { POOLS } from './realm.js';
 
@@ -29,6 +29,11 @@ async function run() {
   const listed = new Set(pairs.map((p) => p.contract_addr));
   const charted = new Set(POOLS.map((p) => p.pair).filter(Boolean));
   for (const p of POOLS) if (p.pair && !listed.has(p.pair)) pairs.push({ contract_addr: p.pair, pair_type: { custom: p.type }, venue: p.venue });
+
+  // The map also shows every pool in the Liquidity Alliance, read live from its contracts.
+  let allied = new Set();
+  try { allied = new Set((await loadAlliance()).assets.map((a) => a.pair).filter(Boolean)); } catch (err) { unreached.push('the Alliance'); }
+  const place = (pair) => (charted.has(pair) ? 'Listed' : allied.has(pair) ? 'In the Alliance' : 'Missing');
 
   const rows = [];
   const failed = [];
@@ -62,7 +67,7 @@ async function run() {
       r.assets.map((a) => `${formatAmount(a.amount)} ${a.symbol}`).join(' + '),
       formatAmount(r.depth),
       `${r.venue} ${r.type}`,
-      charted.has(r.pair) ? 'Listed' : 'Not listed',
+      place(r.pair),
       r.pair,
     ];
     cells.forEach((text, i) => {
@@ -76,7 +81,7 @@ async function run() {
   $('out').value = JSON.stringify(shown.slice(0, 200).map((r) => ({
     pair: r.pair,
     venue: r.venue,
-    listed: charted.has(r.pair),
+    listed: place(r.pair),
     type: r.type,
     depthLuna: Math.round(r.depth),
     assets: r.assets.map((a) => ({ symbol: a.symbol, key: a.key, amount: Number(a.amount.toPrecision(8)) })),

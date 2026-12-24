@@ -31,7 +31,7 @@ textarea { width: 100%; height: 120px; background: var(--plate); color: var(--di
 <body>
 <div class="wrap">
   <h1>Pair finder</h1>
-  <p>Lists every pair on the seven exchanges found on Terra, with its reserves, deepest first, so any pool the map has missed stands out. Pools marked Not listed may still be on the map if they are in the Liquidity Alliance. It only reads from the chain. Expect it to take a minute or two.</p>
+  <p>Lists every pair on the seven exchanges found on Terra, with its reserves, deepest first, so any pool the map has missed stands out. Pools marked Missing are not on the map, usually because they hold under $50. It only reads from the chain. Expect it to take a minute or two.</p>
   <div class="row">
     <button type="button" class="btn" id="go">Find pairs</button>
     <span id="status" role="status">Not started.</span>
