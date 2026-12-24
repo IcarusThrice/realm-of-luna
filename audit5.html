@@ -1,0 +1,28 @@
+<!doctype html><meta charset=utf-8><meta name=robots content=noindex><title>audit5</title><p id=st>start</p><div id=o></div>
+<script type=module>
+import * as C from './src/chain.js';import {FACTORIES} from './src/config.js';import {POOLS} from './src/realm.js';
+const st=t=>document.getElementById('st').textContent=t;
+const put=(id,l)=>{const p=document.createElement('pre');p.textContent='## '+id+'\n'+l.join('\n');document.getElementById('o').append(p)};
+const J=async(n,f,k=900)=>{try{return n+' '+JSON.stringify(await f()).slice(0,k)}catch(e){return n+' ERR '+e.message.slice(0,200)}};
+const nm=a=>a.map(x=>x.symbol+':'+Number(x.amount.toPrecision(6))).join(' + ');
+(async()=>{
+ const D=['terra1ey65p5w3au0sac7exdssnu4vpd54lnsjlndgqmlygpqa0fsypujsccmtdx','terra1ynnns4ud3h3zej73zw543h33v5zjtk92xu4vel3302menlf2rkmstrv0hl'],O=[];const creators=new Set();
+ for(const a of D){O.push(await J(a.slice(0,12)+' pool',()=>C.rpcSmart(a,{pool:{}})),await J(' pair',()=>C.rpcSmart(a,{pair:{}})));const i=(await C.lcdGet('/cosmwasm/wasm/v1/contract/'+a)).contract_info;creators.add(i.creator);O.push(' info '+JSON.stringify(i));O.push(await J(' sim',()=>C.rpcSmart(a,{simulation:{offer_asset:{info:{native_token:{denom:'uluna'}},amount:'1000000'}}})))}
+ for(const f of creators){O.push('creator '+f);O.push(await J(' cinfo',()=>C.lcdGet('/cosmwasm/wasm/v1/contract/'+f)));try{const ps=await C.listFactoryPairs(f);for(const p of ps)O.push(' pair '+p.contract_addr+' '+JSON.stringify(p.pair_type)+' '+await C.loadPool(p.contract_addr).then(nm,e=>'ERR'))}catch(e){O.push(' not a factory: '+e.message)}}
+ O.push(await J('DGN trace',()=>C.lcdGet('/ibc/apps/transfer/v1/denom_traces/270398C40C6107EB5F50956901EDC7463BDCB4C4BCA548722DB55ACE4545AEFE').catch(()=>C.lcdGet('/ibc/apps/transfer/v1/denoms/270398C40C6107EB5F50956901EDC7463BDCB4C4BCA548722DB55ACE4545AEFE'))));
+ O.push(await J('DGN supply',()=>C.lcdGet('/cosmos/bank/v1beta1/supply/by_denom?denom='+encodeURIComponent('ibc/270398C40C6107EB5F50956901EDC7463BDCB4C4BCA548722DB55ACE4545AEFE'))));
+ put('dungeon',O);
+ st('sweep LP tokens');const known=new Set(POOLS.map(p=>p.pair).filter(Boolean));for(const f of Object.values(FACTORIES))for(const p of await C.listFactoryPairs(f))known.add(p.contract_addr);
+ let den=[],next='';for(let i=0;i<12;i++){const r=await C.lcdGet('/cosmos/bank/v1beta1/supply?pagination.limit=1000'+(next?'&pagination.key='+encodeURIComponent(next):''));den.push(...r.supply);next=r.pagination?.next_key;if(!next)break}
+ const cr=[...new Set(den.filter(d=>d.denom.startsWith('factory/')).map(d=>d.denom.split('/')[1]))].filter(a=>a.length>50&&!known.has(a));const S=[];
+ await C.pooled(cr,6,async a=>{try{const x=await C.loadPool(a);S.push('POOL '+a+' '+nm(x))}catch(e){}});put('unlisted-pools-by-LP',['checked '+cr.length,...S]);
+ st('recent codes');const codes=[];next='';for(let i=0;i<4;i++){const r=await C.lcdGet('/cosmwasm/wasm/v1/code?pagination.limit=100&pagination.reverse=true'+(next?'&pagination.key='+encodeURIComponent(next):''));codes.push(...r.code_infos.map(c=>({id:c.code_id,by:c.creator})));next=r.pagination?.next_key;if(!next)break}
+ const R=[],un=[];await C.pooled(codes,6,async c=>{let l=[];try{l=(await C.lcdGet('/cosmwasm/wasm/v1/code/'+c.id+'/contracts?pagination.limit=100')).contracts}catch(e){return}
+  for(const a of l){if(known.has(a))continue;un.push([Number(c.id),a])}});
+ st('unknown contracts '+un.length);const F=[];await C.pooled(un.slice(0,900),8,async([id,a])=>{let i;try{i=(await C.lcdGet('/cosmwasm/wasm/v1/contract/'+a)).contract_info}catch(e){return}
+  if(/pair|pool|swap|factory|dex|amm|lp/i.test(i.label)){let x='';try{x=nm(await C.loadPool(a))}catch(e){}F.push(`${id} ${a} "${i.label}" h${i.created?.block_height} by ${i.creator.slice(0,14)} ${x}`)}else R.push([Number(i.created?.block_height||0),`${id} ${a.slice(0,14)} "${i.label.slice(0,60)}" by ${i.creator.slice(0,14)}`])});
+ put('recent-pool-like',['codes '+codes.length+' from '+codes.at(-1)?.id+' to '+codes[0]?.id+' contracts '+un.length,...F.sort((a,b)=>parseInt(b)-parseInt(a)).slice(0,120)]);
+ put('newest-other',R.sort((a,b)=>b[0]-a[0]).slice(0,70).map(r=>'h'+r[0]+' '+r[1]));
+ st('DONE');
+})().catch(e=>st('FAILED '+e.message+' '+(e.stack||'').slice(0,300)));
+</script>
