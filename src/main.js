@@ -7,7 +7,7 @@ import { buildSystems, mergeAlliance, stakesFor, gaugeEmission, tokenIndex, gapF
 import { ZONES, PLACES, PLACE_ORBIT, APPS, EXCHANGES, NFTS, CHECKED, FORUM, buildWorlds, layoutWorlds, splitPools, rankValidators, cleanTopics } from './worlds.js';
 import { TOPICS, COPIED } from './forum-copy.js';
 import { createChart } from './scene.js';
-import { logoFor } from './logos.js';
+import { logoFor, keysForSymbol } from './logos.js';
 import { tokenKind, tokenAbout, marketId, MARKET_IDS } from './tokens.js';
 
 const $ = (id) => document.getElementById(id);
@@ -31,6 +31,9 @@ let trail = null;          // the planet or place a pool was opened from
 
 const STAMPS = 'realm-of-luna:stamps';
 const stamps = new Set((() => { try { return JSON.parse(localStorage.getItem(STAMPS)) || []; } catch (err) { return []; } })());
+const TAMED = 'realm-of-luna:kraken';
+let tamed = (() => { try { return localStorage.getItem(TAMED) === 'yes'; } catch (err) { return false; } })();
+const signals = [];        // price gaps picked up in flight on this visit
 const SOUND = 'realm-of-luna:sound';
 let sound = (() => { try { return localStorage.getItem(SOUND) !== 'off'; } catch (err) { return true; } })();
 
@@ -58,7 +61,9 @@ const ago = (at) => { const d = Math.floor((Date.now() - at) / 864e5); return d 
 const lunaToken = () => tokens.uluna || null;
 const planetById = (id) => planets.find((p) => p.id === id);
 const placeById = (id) => PLACES.find((p) => 'place:' + p.id === id);
-const nameOf = (id) => (placeById(id) || planetById(id) || { name: '' }).name;
+const nameOf = (id) => (id === 'kraken' ? 'Kraken' : (placeById(id) || planetById(id) || { name: '' }).name);
+// The biggest price gaps become gems on the lanes in flight.
+const gapSignals = () => priceGaps(tokens).slice(0, 6).map((g) => ({ pool: g.id, gap: g.gap, title: `${g.symbol} in ${g.name}`, text: `${signed(g.gap)} against the other pools. It can be a real gap or an error, and fees can eat it` }));
 const slug = (id) => (id.startsWith('place:') ? id.slice(6) : id).toLowerCase();
 const mainForm = (p) => p.forms.find((f) => f.token && f.token.price != null) || p.forms[0] || null;
 const logoOf = (p) => { for (const f of p.forms) { const l = logoFor(f.key, f.symbol); if (l) return l; } return p.moon ? logoFor('uluna', 'LUNA') : null; };
@@ -72,6 +77,9 @@ const chart = createChart({
     sound: () => sound,
     onSound(on) { sound = on; $('f-sound').setAttribute('aria-pressed', on ? 'true' : 'false'); try { localStorage.setItem(SOUND, on ? 'on' : 'off'); } catch (err) { /* storage unavailable */ } },
     onExit: () => leaveShip(),
+    tamed: () => tamed,
+    onTame() { tamed = true; try { localStorage.setItem(TAMED, 'yes'); } catch (err) { /* storage unavailable */ } render(); },
+    onSignal(sig) { if (!signals.some((x) => x.pool === sig.pool)) signals.push(sig); render(); },
     onTakeOff() { chart.setSelected(null); },
     // Landing opens the planet's page. Returns true if this is the first visit.
     onLand(id) {
@@ -102,6 +110,7 @@ function drawMap() {
   const coins = planets.filter((p) => !p.moon).map((p) => ({ id: p.id, name: p.name, note: p.live ? formatMass(p.value, unit()) + ' in pools' : '', deg: p.deg, r: p.r, y: p.y, size: p.size, zone: p.zone, color: colorOf(p), logo: logoOf(p), ghost: !p.live }));
   const places = PLACES.map((p) => ({ ...p, id: 'place:' + p.id, r: PLACE_ORBIT, place: true }));
   chart.setWorlds([...coins, ...places], built.lanes);
+  chart.setSignals(quoted ? gapSignals() : []);
 }
 const unit = () => (systems.find((s) => s.live) || { unit: 'USD' }).unit;
 
@@ -147,7 +156,7 @@ function leaveShip() {
 // --- The panel -------------------------------------------------------------------------------------------
 function render() {
   const panel = $('panel');
-  const page = view.kind === 'world' ? (view.id.startsWith('place:') ? placePage(view.id) : planetPage(view.id)) : view.kind === 'pool' ? poolPage(view.id) : homePage();
+  const page = view.kind === 'world' ? (view.id === 'kraken' ? krakenPage() : view.id.startsWith('place:') ? placePage(view.id) : planetPage(view.id)) : view.kind === 'pool' ? poolPage(view.id) : homePage();
   panel.replaceChildren(...page.flat(Infinity).filter(Boolean));
 }
 
@@ -170,6 +179,19 @@ const poolRow = (s) => row({
   on: () => openPool(s.id),
 });
 
+const signalRow = (x) => row({ title: x.title, right: signed(x.gap), sub: x.text, on: () => openPool(x.pool) });
+function krakenPage() {
+  return [
+    back('Whole map', goHome),
+    head({ eyebrow: tamed ? 'Your ally' : 'Something in the dust belt', name: 'The Kraken', logo: logoFor(keyOf('DEEPSTATE'), 'DEEPSTATE'), about: tamed
+      ? 'You won it over. Fly near and it will remember you, swim at your side and crush the rocks in your way.'
+      : 'It circles the edge of the map, and it does not like visitors. Fly close and it wakes. Ten good shots will earn its respect, or you can run: it never leaves the belt.' }),
+    chart && !chart.flight() && h('button', { type: 'button', class: 'fly', on: () => board('kraken') }, tamed ? 'Go see your kraken' : 'Fly out and meet it'),
+    h('p', { class: 'note' }, 'The octopus is the emblem of Deep State, the team behind this map.'),
+  ];
+}
+const keyOf = (symbol) => keysForSymbol(symbol)[0];
+
 function homePage() {
   const chip = (id, name, logo) => h('button', { type: 'button', class: stamps.has(id) ? 'stamped' : null, title: stamps.has(id) ? 'You have landed here' : null, on: () => open(id) }, logo && h('img', { src: logo, alt: '' }), name);
   const luna = lunaToken();
@@ -178,6 +200,8 @@ function homePage() {
     head({ name: 'Pick a planet', about: 'Each coin is one planet. The bigger it is, the more money sits in its pools. The gold lanes show which coins trade with each other.' }),
     chart && !chart.flight() && h('button', { type: 'button', class: 'fly', on: () => board() }, 'Fly the ship'),
     section('Places', h('div', { class: 'chips' }, PLACES.map((p) => chip('place:' + p.id, p.name, p.logo)))),
+    section('Out there', row({ title: 'The Kraken', right: tamed ? 'Won over' : 'Not met', sub: tamed ? 'It flies with you when you come near' : 'Lives in the dust belt. Bring your shields', on: () => open('kraken') }),
+      signals.length ? [h('p', { class: 'about small' }, 'Signals you picked up. Each is a pool whose price is out of line with the others:'), signals.map(signalRow)] : h('p', { class: 'about small' }, 'Green gems on the lanes mark pools whose price is out of line. Fly through one to read it.')),
     section('Coins', h('div', { class: 'list' },
       h('div', { class: 'chips' }, chip('luna', 'LUNA', logoFor('uluna', 'LUNA'))),
       Object.entries(ZONES).map(([key, z]) => {
@@ -270,7 +294,7 @@ function priceCheck(p) {
     const hours = (Date.now() - out.at) / 3.6e6;
     rows.push(h('div', { class: 'row flat' }, h('span', { class: 'r-title' }, 'Outside Terra (DefiLlama)'), h('span', { class: 'r-right' }, signed(out.price / f.token.price - 1)), h('small', {}, `${money(out.price, 'USD')} per ${f.symbol}` + (hours < 6 ? '' : ' \u00b7 more than six hours old'))));
   }
-  const line = !quoted ? 'Waiting for quotes from the pools.' : !all.length ? 'No second pool to compare with.' : off.length ? `${all.length - off.length} of ${all.length} pools agree. These do not:` : `All ${all.length} pools compared agree within fees.`;
+  const line = !quoted ? 'Waiting for quotes from the pools.' : !all.length ? 'No second pool to compare with.' : off.length ? `${all.length - off.length} of ${count(all.length, 'pool')} ${all.length === 1 ? 'agrees' : 'agree'}. ${off.length === 1 ? 'This one does not:' : 'These do not:'}` : all.length === 1 ? 'The one pool compared agrees within fees.' : `All ${all.length} pools compared agree within fees.`;
   return section('Do the pools agree?', h('p', { class: 'about' }, line), rows);
 }
 
@@ -387,7 +411,7 @@ refresh(buildSystems(POOLS));
 {
   // A link such as #usdc or #forum opens that planet.
   const want = decodeURIComponent(location.hash.slice(1)).toLowerCase();
-  const id = want && [...PLACES.map((p) => 'place:' + p.id), ...planets.map((p) => p.id)].find((x) => slug(x) === want);
+  const id = want && ['kraken', ...PLACES.map((p) => 'place:' + p.id), ...planets.map((p) => p.id)].find((x) => slug(x) === want);
   if (id) open(id);
 }
 

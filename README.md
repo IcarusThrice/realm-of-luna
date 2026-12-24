@@ -26,6 +26,8 @@ Every planet has its own address, such as `/#usdc` or `/#forum`.
 - Lanes push the ship along, harder the deeper their pools are.
 - Planets pull the ship in, harder the more money their coin has in pools.
 - Rocks drift in the dust belt before the outer planets. Four strikes and the ship is towed back to LUNA.
+- The kraken (`src/kraken.js`) circles the dust belt. Close by, it wakes and grabs at the ship. Ten hits win it over: then it swims alongside and crushes rocks, and it remembers the visitor next time. It leaves ships on autopilot alone.
+- Green gems sit on the lanes of up to six pools whose price is out of line with the rest. Flying through one names the pool and the gap.
 - Landing opens the planet's page and adds a stamp, kept in the visitor's browser.
 
 Stardust and stamps are only for fun. They have no value and never touch the chain.
@@ -55,6 +57,7 @@ Open `/discover` on the deployed site (or run `npm run discover`). It lists ever
 - `src/worlds.js`: planets, places, lanes, app links
 - `src/main.js`: the panel and everything it shows
 - `src/flight.js`: the ship
+- `src/kraken.js`: the kraken
 - `functions/api/forum.js`: the forum feed
 - `src/config.js`: chain endpoints and known addresses
 - `src/chain.js`: read-only chain queries (browser and Node)

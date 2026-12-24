@@ -7,7 +7,7 @@ const CRUISE = 2.6, BOOST = 5.4, TURN = 1.7, EDGE = 31;
 const LANE_REACH = 0.55, SHIELD = 4;
 const ROCKS = 90, SPARKS = 60, SHOTS = 14;
 
-export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture, still, belt, hooks }) {
+export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture, still, belt, kraken, hooks }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const root = new THREE.Group();
   scene.add(root);
@@ -95,9 +95,34 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
   });
   const booms = Array.from({ length: 6 }, () => { const s = sprite(0xffb36b, 0.1, 0); s.visible = false; root.add(s); return { s, t: 1 }; });
 
+  // --- Signals: a green gem on a lane where a pool's price is out of line ------------------------
+  const gemGeo = keep(new THREE.OctahedronGeometry(0.17, 0));
+  const gemMat = keep(new THREE.MeshStandardMaterial({ color: 0x5ff0c0, emissive: 0x2fd09a, emissiveIntensity: 0.75, roughness: 0.2, flatShading: true }));
+  let gems = [];
+  const found = new Set(); // pools whose signal was picked up on this flight
+  function setSignals(list) {
+    for (const g of gems) root.remove(g.mesh);
+    gems = [];
+    for (const sig of list) {
+      const l = lanes.find((x) => x.pools.includes(sig.pool));
+      if (!l) continue;
+      const mesh = new THREE.Mesh(gemGeo, gemMat);
+      // The first spot, working out from the middle of the lane, that is clear of any planet.
+      const order = [24, 20, 28, 16, 32, 12, 36], clear = (i) => !worlds.some((w) => !w.creature && w.pos.distanceTo(l.points[i]) < w.radius + 0.9);
+      mesh.position.copy(l.points[order.find(clear) || 24]);
+      mesh.position.y += 0.12;
+      const halo = sprite(0x5ff0c0, 0.95, 0.5);
+      mesh.add(halo);
+      mesh.visible = !found.has(sig.pool);
+      root.add(mesh);
+      gems.push({ sig, mesh });
+    }
+  }
+
   // --- State ---------------------------------------------------------------------------------------
   let worlds = [], lanes = [], goal = null, landed = null, leaving = null;
   const pos = V(6, 5, 6), fwd = V(1, 0, 0), look = V();
+  let rage = 0, temper = 10, strike = 0, crush = 0, tough = 0; // the kraken: how long it stays angry, what it can take, its next blow, a beat between wounds
   let yaw = 0, pitch = 0, bank = 0, speed = CRUISE, shield = SHIELD, dust = 0, safe = 0, reload = 0, sound = true, auto = false, orbit = 0, lane = null, told = '';
   const keys = new Set();
   const stick = { id: null, x0: 0, y0: 0, x: 0, y: 0 };
@@ -131,14 +156,14 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
   const flash = (t, secs = 2.6) => { say(t); sayUntil = clock + secs; };
 
   const setGoal = (id) => {
-    goal = worlds.find((w) => w.id === id) || worlds.find((w) => w.id !== (landed && landed.id)) || null;
+    goal = worlds.find((w) => w.id === id) || worlds.find((w) => !w.creature && w.id !== (landed && landed.id)) || null;
     if (goal) text('f-goal', goal.name);
   };
   const nextGoal = (step = 1) => {
     if (!worlds.length) return;
     const i = worlds.findIndex((w) => goal && w.id === goal.id);
     let j = i;
-    do { j = (j + step + worlds.length) % worlds.length; } while (landed && worlds[j].id === landed.id);
+    do { j = (j + step + worlds.length) % worlds.length; } while (worlds[j].creature || (landed && worlds[j].id === landed.id));
     setGoal(worlds[j].id);
     hooks.onGoal && hooks.onGoal(goal.id);
   };
@@ -162,6 +187,7 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
   }
   function land(w) {
     landed = w; auto = false; syncAuto();
+    if (rage > 0) calmDown();
     orbit = Math.atan2(pos.z - w.pos.z, pos.x - w.pos.x);
     shield = SHIELD;
     stage.classList.add('landed');
@@ -171,20 +197,82 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
     flash(first ? `New stamp: ${w.name}` : `Landed on ${w.name}`, 4);
     if (goal === w) nextGoal();
   }
-  function hit(rock) {
+  function hit(at, why) {
     if (safe > 0) return;
     shield--; safe = 1.4;
     tone(140, 50, 0.35, 'square', 0.06);
-    const away = pos.clone().sub(rock.mesh.position).normalize();
+    const away = pos.clone().sub(at).normalize();
     pos.addScaledVector(away, 0.35);
     speed = CRUISE * 0.5;
-    if (shield > 0) { flash('Rock strike! Shields down a notch'); return; }
+    if (shield > 0) { flash(why); return; }
     const moon = worlds.find((w) => w.moon);
     flash('Shields gone. Towed back to LUNA for repairs', 4);
     dust = Math.floor(dust / 2);
     shield = SHIELD;
+    calmDown();
     takeOff(moon);
   }
+  // --- The kraken ----------------------------------------------------------------------------------------
+  const friend = () => kraken.mood() === 'friend';
+  const calmDown = () => { rage = 0; if (!friend()) { kraken.setMood('calm'); kraken.go('roam'); } };
+  const beside = V();
+  function meetKraken(dt) {
+    const far = kraken.pos.distanceTo(pos);
+    tough = Math.max(0, tough - dt);
+    if (friend()) {
+      // It swims alongside and clears rocks out of the way.
+      beside.copy(pos).addScaledVector(fwd, -0.6).add(V(-Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(-2.6)).setY(pos.y - 0.9);
+      kraken.go('follow', beside);
+      crush = Math.max(0, crush - dt);
+      if (crush <= 0) {
+        const r = rocks.find((x) => x.mesh.visible && x.mesh.position.distanceTo(kraken.pos) < 3.6);
+        if (r) { crush = 0.7; kraken.grab(r.mesh.position); r.mesh.visible = false; r.back = 14; dust += 5; boom(r.mesh.position, r.radius * 3); tone(120, 60, 0.2, 'square', 0.03); }
+      }
+      return;
+    }
+    if (hooks.tamed() && far < 7) {
+      kraken.setMood('friend');
+      flash('The kraken remembers you', 4);
+      [330, 440, 660].forEach((f, i) => tone(f, f, 0.4, 'triangle', 0.05, i * 0.13));
+      return;
+    }
+    if (rage <= 0) {
+      // On autopilot it lets the ship pass, unless that is where the ship was sent.
+      if (far < 5 && (!auto || (goal && goal.creature))) {
+        rage = 9; strike = 1.6;
+        if (auto) setAuto(false);
+        kraken.setMood('angry');
+        flash('The kraken has seen you. Shoot, or run for open space', 4);
+        tone(90, 45, 1.1, 'sawtooth', 0.07);
+      }
+      return;
+    }
+    rage = far < 6 ? 9 : rage - dt;
+    if (rage <= 0) { calmDown(); flash('It lost interest'); return; }
+    kraken.go('chase', pos);
+    strike -= dt;
+    if (far < 3.3 && strike <= 0) {
+      strike = 2.5;
+      kraken.grab(pos);
+      hit(kraken.pos, 'The kraken got a grip! Shields down a notch');
+    }
+  }
+  function woundKraken(at) {
+    kraken.hurt();
+    boom(at, 0.22);
+    tone(300, 120, 0.12, 'square', 0.04);
+    if (friend() || tough > 0) return; // one wound at a time, so it gets to fight back
+    tough = 0.55;
+    if (rage <= 0) { rage = 9; strike = 1.2; kraken.setMood('angry'); }
+    if (--temper > 0) { flash(temper === 5 ? 'It is tiring. Keep at it' : `Hit! ${temper} to go`, 1.2); return; }
+    temper = 10; rage = 0; dust += 50;
+    kraken.setMood('friend');
+    [262, 330, 392, 523, 659].forEach((f, i) => tone(f, f, 0.5, 'triangle', 0.06, i * 0.12));
+    flash('The kraken bows. It flies with you now', 6);
+    hooks.onTame();
+    if (goal && goal.creature) nextGoal();
+  }
+
   const boom = (at, size) => { const b = booms.find((x) => x.t >= 1) || booms[0]; b.t = 0; b.size = size; b.s.position.copy(at); b.s.visible = true; };
 
   function fire() {
@@ -262,8 +350,10 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
         tone(220, 60, 0.25, 'sawtooth', 0.05);
         break;
       }
+      if (s.left > 0 && !friend() && cam.copy(kraken.pos).setY(kraken.pos.y + 0.6).distanceTo(s.mesh.position) < 1.05) { s.left = 0; woundKraken(s.mesh.position); }
       if (s.left <= 0) s.mesh.visible = false;
     }
+    for (const g of gems) if (!still) g.mesh.rotation.y += dt * 1.8;
 
     if (landed) {
       // Circle slowly while the panel is read.
@@ -278,6 +368,7 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
       ship.position.set(landed.pos.x + Math.cos(a) * h * 0.94, landed.pos.y + h * 0.34, landed.pos.z + Math.sin(a) * h * 0.94);
       ship.up.copy(ship.position).sub(landed.pos).normalize();
       ship.lookAt(ship.position.x - Math.sin(a), ship.position.y, ship.position.z + Math.cos(a));
+      if (friend()) kraken.go('follow', beside.set(landed.pos.x - Math.cos(orbit) * (landed.radius + 2.6), landed.pos.y, landed.pos.z - Math.sin(orbit) * (landed.radius + 2.6)));
       flame.visible = false;
       zoomTo(48, dt);
       readout();
@@ -316,7 +407,7 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
     // Gravity: bigger planets pull harder, but only close by.
     if (leaving && pos.distanceTo(leaving.pos) > leaving.radius + 1.3) leaving = null;
     for (const w of worlds) {
-      if (w === leaving) continue;
+      if (w === leaving || w.creature) continue;
       pull.copy(w.pos).sub(pos);
       const d = pull.length(), reach = w.radius * 2.6 + 0.4;
       if (d < w.radius + 0.42) {
@@ -325,9 +416,23 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
       } else if (d < reach && (!auto || w === goal)) pos.addScaledVector(pull, (0.9 * w.radius * (1 - d / reach) * dt) / d);
     }
 
+    // Its body is solid: the ship glances off.
+    pull.copy(pos).sub(cam.copy(kraken.pos).setY(kraken.pos.y + 0.7));
+    if (pull.lengthSq() < 1.7 * 1.7 && !friend()) { if (pull.lengthSq() < 0.001) pull.set(1, 0, 0); pos.copy(cam).addScaledVector(pull.normalize(), 1.7); }
+    meetKraken(dt);
+    for (const g of gems) {
+      if (!g.mesh.visible || g.mesh.position.distanceTo(pos) > 0.6) continue;
+      g.mesh.visible = false;
+      found.add(g.sig.pool);
+      dust += 25;
+      [880, 1175, 1568].forEach((f, i) => tone(f, f, 0.2, 'sine', 0.05, i * 0.07));
+      flash(`Signal ${found.size} of ${gems.length}: ${g.sig.title}`, 5);
+      hooks.onSignal(g.sig);
+    }
+
     safe = Math.max(0, safe - dt); reload = Math.max(0, reload - dt);
     if (holdFire || keys.has('fire')) fire();
-    for (const r of rocks) if (r.mesh.visible && r.mesh.position.distanceTo(pos) < r.radius + 0.13) { hit(r); break; }
+    for (const r of rocks) if (r.mesh.visible && r.mesh.position.distanceTo(pos) < r.radius + 0.13) { hit(r.mesh.position, 'Rock strike! Shields down a notch'); break; }
     if (landed) return;
     for (const s of sparks) {
       if (!s.visible || s.position.distanceTo(pos) > 0.42) continue;
@@ -418,6 +523,7 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
   listen($('f-sound'), 'click', () => hooks.onSound(sound = !sound));
 
   return {
+    setSignals,
     setWorlds(w, l) {
       worlds = w; lanes = l;
       const same = (x) => (x ? worlds.find((y) => y.id === x.id) || null : null);
@@ -429,14 +535,15 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
       setGoal(to);
       setAuto(false);
       takeOff(worlds.find((w) => w.id === from) || worlds.find((w) => w.moon));
-      flash(goal ? `Next stop: ${goal.name}` : '', 4);
+      flash(goal ? (goal.creature ? 'Out to the dust belt. It is waiting' : `Next stop: ${goal.name}`) : '', 4);
     },
     setGoal(id) { if (landed && landed.id === id) return; setGoal(id); if (landed) takeOff(landed); },
     setAuto,
     update,
-    state: () => ({ pos: pos.toArray(), goal: goal && goal.id, landed: landed && landed.id, speed, shield, dust, auto, lane: lane && lane.name }),
+    state: () => ({ pos: pos.toArray(), goal: goal && goal.id, landed: landed && landed.id, speed, shield, dust, auto, lane: lane && lane.name, kraken: kraken.mood(), temper, far: kraken.pos.distanceTo(pos), gems: gems.filter((g) => g.mesh.visible).length }),
     dispose() {
       calm();
+      kraken.setMood('calm'); kraken.go('roam');
       for (const off of heard) off();
       scene.remove(root);
       for (const x of own) x.dispose && x.dispose();

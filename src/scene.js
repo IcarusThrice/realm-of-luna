@@ -3,6 +3,7 @@
 import { PLATE_RADIUS } from './model.js';
 import { PLACE_ORBIT } from './worlds.js';
 import { createFlight } from './flight.js';
+import { createKraken } from './kraken.js';
 import { paintSky, makeStars, paintMoon, makeAtmosphere, glowTexture, makeBelt } from './space.js';
 
 const BRASS = '#d0aa5c';
@@ -249,6 +250,10 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
     marks.push({ el, v: P(PLATE_RADIUS + 1.7, s.from + s.span / 2), box: null });
   }
 
+  const kraken = createKraken(THREE, glowTexture, [PLATE_RADIUS + 1.1, OUTER_RING - 2.4]);
+  kraken.pick.userData.pick = 'kraken';
+  scene.add(kraken.group);
+
   const selRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 10, 72), new THREE.MeshBasicMaterial({ color: BRASS }));
   selRing.visible = false;
   scene.add(selRing);
@@ -256,7 +261,7 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
   // worlds: everything that can be selected, entered or landed on, the Moon included.
   // Each is { id, name, note, pos, radius, place }.
   let group = null, lanesOn = true, selected = null;
-  let worlds = [], lanes = [], bodies = [], pickable = [], tagEls = {};
+  let worlds = [], lanes = [], bodies = [], pickable = [], tagEls = {}, signals = [];
 
   // One surface per logo and ground colour, kept for the life of the page. Each resolves
   // to a texture, or null if the logo cannot load.
@@ -290,7 +295,7 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
       scene.remove(group);
     }
     Object.values(tagEls).forEach((el) => el.remove());
-    tagEls = {}; bodies = []; pickable = []; lanes = [];
+    tagEls = {}; bodies = []; pickable = [kraken.pick]; lanes = [];
   }
 
   // planets: [{ id, name, note, deg, r, y, size, color, logo, ghost, place, zone }]
@@ -300,7 +305,8 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
     clear();
     group = new THREE.Group();
     scene.add(group);
-    worlds = [{ id: 'luna', name: 'LUNA', note: "Terra's own coin", pos: moon.position.clone(), radius: 2.05, moon: true, box: null }];
+    worlds = [{ id: 'luna', name: 'LUNA', note: "Terra's own coin", pos: moon.position.clone(), radius: 2.05, moon: true, box: null },
+      { id: 'kraken', name: 'Kraken', note: '', pos: kraken.pos, radius: 1.5, creature: true, box: null }];
     planets.forEach((p, i) => {
       const pos = P(p.r, p.deg, p.y), base = P(p.r, p.deg, 0);
       worlds.push({ id: p.id, name: p.name, note: p.note || '', pos, radius: p.size, place: !!p.place, ghost: !!p.ghost, box: null });
@@ -353,7 +359,7 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
       const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.012 + 0.05 * depth, 6, false), new THREE.MeshBasicMaterial({ color: BRASS, transparent: true, opacity: 0.32, depthWrite: false }));
       mesh.visible = lanesOn;
       group.add(mesh);
-      lanes.push({ id: l.id, from: l.from, to: l.to, name: `${a.name}\u2013${b.name}`, depth, mesh, points: curve.getPoints(48) });
+      lanes.push({ id: l.id, from: l.from, to: l.to, name: `${a.name}\u2013${b.name}`, depth, mesh, pools: l.pools || [], points: curve.getPoints(48) });
     }
 
     for (const w of worlds) {
@@ -369,7 +375,7 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
       w.anchor = w.pos.clone().setY(w.pos.y - w.radius - 0.25);
     }
     setSelected(selected);
-    if (flying) flying.setWorlds(worlds, lanes);
+    if (flying) { flying.setWorlds(worlds, lanes); flying.setSignals(signals); }
   }
 
   function setSelected(id) {
@@ -415,14 +421,16 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
     glide = { from: Object.fromEntries(KEYS.map((k) => [k, view[k]])), to: { ...to, az: view.az + turn }, t: still ? 1 : 0, then };
   };
   const zoom = (f) => { glide = null; view.auto = false; view.dist = Math.min(170, Math.max(2.4, view.dist * f)); };
-  const home = () => glideTo({ az: HOME.az, pol: homePol(), dist: fitDist(), x: HOME_AT.x, y: HOME_AT.y, z: HOME_AT.z }, () => { view.auto = true; view.tilted = false; view.dist = fitDist(); });
+  const home = () => (following = false, glideTo({ az: HOME.az, pol: homePol(), dist: fitDist(), x: HOME_AT.x, y: HOME_AT.y, z: HOME_AT.z }, () => { view.auto = true; view.tilted = false; view.dist = fitDist(); }));
 
   // Go into one planet: stop close by, on its far side, so the Moon hangs in the distance.
+  let following = false; // the kraken moves, so a camera on it has to move too
   function enter(id) {
     const w = worlds.find((x) => x.id === id);
     if (!w) return;
     view.auto = false; view.tilted = true;
-    glideTo({ az: w.moon ? view.az : Math.atan2(w.pos.z, w.pos.x) + 0.42, pol: 1.22, dist: w.radius * (5.4 + 2.2 * tall()) + 0.6, x: w.pos.x, y: w.pos.y, z: w.pos.z });
+    following = !!w.creature;
+    glideTo({ az: w.moon ? view.az : w.creature ? kraken.front() + 0.5 : Math.atan2(w.pos.z, w.pos.x) + 0.42, pol: 1.22, dist: w.radius * (5.4 + 2.2 * tall()) + 0.6, x: w.pos.x, y: w.pos.y, z: w.pos.z });
   }
 
   const ptrs = {};
@@ -485,9 +493,10 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
     if (flying) return;
     glide = null;
     canvas.style.cursor = '';
-    flying = createFlight({ THREE, scene, camera, stage, canvas, glowTexture, still, belt: [PLATE_RADIUS + 1.1, OUTER_RING - 2.4], hooks: flightHooks });
+    flying = createFlight({ THREE, scene, camera, stage, canvas, glowTexture, still, kraken, belt: [PLATE_RADIUS + 1.1, OUTER_RING - 2.4], hooks: flightHooks });
     stage.classList.add('flying');
     flying.setWorlds(worlds, lanes);
+    flying.setSignals(signals);
     flying.start(from, to);
     resize();
   }
@@ -519,6 +528,10 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
       for (const key of KEYS) view[key] = glide.from[key] + (glide.to[key] - glide.from[key]) * k;
       if (glide.t >= 1) { const then = glide.then; glide = null; if (then) then(); }
     }
+    kraken.update(dt, still);
+    if (following && !flying) {
+      if (glide) { glide.to.x = kraken.pos.x; glide.to.y = kraken.pos.y + 0.3; glide.to.z = kraken.pos.z; } else { view.x = kraken.pos.x; view.y = kraken.pos.y + 0.3; view.z = kraken.pos.z; }
+    }
     if (skyFade >= 0 && skyFade < 1) { skyFade = Math.min(1, skyFade + dt / 1.4); skyMat.opacity = skyFade; }
     if (flying) {
       flying.update(dt);
@@ -533,7 +546,7 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
     // The selection ring circles the chosen planet and always faces the viewer.
     const cur = worlds.find((w) => w.id === selected);
     // From close by the planet fills the view and needs no ring.
-    selRing.visible = !!cur && !flying && camera.position.distanceTo(cur.pos) > cur.radius * 10;
+    selRing.visible = !!cur && !cur.creature && !flying && camera.position.distanceTo(cur.pos) > cur.radius * 10;
     if (cur) {
       selRing.position.copy(cur.pos);
       selRing.scale.setScalar(cur.radius * 1.3 + 0.12);
@@ -547,6 +560,7 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
       const el = tagEls[w.id];
       if (!el) continue;
       if (!w.box) w.box = { w: el.offsetWidth, h: el.offsetHeight };
+      if (w.creature) w.anchor.copy(w.pos).setY(w.pos.y - 1.9);
       v3.copy(w.anchor).project(camera);
       spots.push({ w, el, x: (v3.x * 0.5 + 0.5) * W, y: (-v3.y * 0.5 + 0.5) * H + 4, z: v3.z });
     }
@@ -557,7 +571,7 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
       const far = camera.position.distanceTo(w.pos);
       const r = (w.radius / Math.max(0.01, far) / tanHalf) * (H / 2);
       v3.copy(w.pos).project(camera);
-      if (v3.z < 1) discs.push({ id: w.id, x: (v3.x * 0.5 + 0.5) * W, y: (-v3.y * 0.5 + 0.5) * H, r, far });
+      if (v3.z < 1 && !w.creature) discs.push({ id: w.id, x: (v3.x * 0.5 + 0.5) * W, y: (-v3.y * 0.5 + 0.5) * H, r, far });
     }
     spots.sort((p, q) => (q.w.id === selected) - (p.w.id === selected) || !!q.w.place - !!p.w.place || p.z - q.z);
     const taken = dockBoxes.slice();
@@ -567,7 +581,7 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
       const box = { l: p.x - p.w.box.w / 2 - 4, r: p.x + p.w.box.w / 2 + 4, t: p.y - 4, b: p.y + p.w.box.h + 4 };
       const cut = box.l < -2 || box.r > W + 2 || box.t < -2 || box.b > H + 2;
       const behind = discs.some((d) => d.r > 36 && d.id !== p.w.id && d.far < camera.position.distanceTo(p.w.pos) && Math.hypot(p.x - d.x, p.y + 12 - d.y) < d.r);
-      const clash = p.z > 1 || cut || behind || taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t);
+      const clash = p.z > 1 || (p.w.creature && flying && camera.position.distanceTo(p.w.pos) < 9) || cut || behind || taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t);
       p.el.classList.toggle('hid', clash);
       if (clash) continue;
       taken.push(box);
@@ -595,6 +609,8 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
     zoom,
     home,
     enter,
+    // Price gaps to scatter along the lanes in flight: [{ pool, title, text }]
+    setSignals(list) { signals = list; if (flying) flying.setSignals(list); },
     launch,
     endFlight,
     flight: () => flying,
