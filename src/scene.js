@@ -4,6 +4,7 @@ import { PLATE_RADIUS } from './model.js';
 import { PLACE_ORBIT } from './worlds.js';
 import { createFlight } from './flight.js';
 import { createKraken } from './kraken.js';
+import { createHypnos } from './hypnos.js';
 import { paintSky, makeStars, paintMoon, makeAtmosphere, glowTexture, makeBelt } from './space.js';
 
 const BRASS = '#d0aa5c';
@@ -111,7 +112,7 @@ function planetCanvas(img, fallback) {
   return out;
 }
 
-export function createChart({ stage, canvas, tags, sectors, onPick, flight: flightHooks }) {
+export function createChart({ stage, canvas, tags, sectors, yard, onPick, flight: flightHooks }) {
   const THREE = window.THREE;
   if (!THREE) return null;
   let renderer;
@@ -134,7 +135,8 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
 
   // Light: a low ambient so shadowed sides stay dark, a warm key light from one side, a
   // cool fill from the other, and the Moon itself shining outward from the centre.
-  scene.add(new THREE.AmbientLight(0xbfc8e6, 0.34));
+  const ambient = new THREE.AmbientLight(0xbfc8e6, 0.34);
+  scene.add(ambient);
   const sun = new THREE.DirectionalLight(0xfff4de, 0.8);
   sun.position.set(14, 16, 9);
   scene.add(sun);
@@ -254,6 +256,18 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
   kraken.pick.userData.pick = 'kraken';
   scene.add(kraken.group);
 
+  // Hypnos, the graveyard. Its graves can be picked and visited like planets.
+  const hypnos = createHypnos(THREE, glowTexture, P(yard.place.r, yard.place.deg));
+  hypnos.build(yard.graves, P(yard.place.r, yard.place.deg, yard.place.y + yard.place.size - 0.06));
+  scene.add(hypnos.root);
+  const graveBalls = yard.graves.map((g) => {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(1.5, 10, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    ball.position.copy(hypnos.at[g.id]).setY(hypnos.at[g.id].y - 0.6);
+    ball.userData.pick = 'grave:' + g.id;
+    scene.add(ball);
+    return ball;
+  });
+
   const selRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 10, 72), new THREE.MeshBasicMaterial({ color: BRASS }));
   selRing.visible = false;
   scene.add(selRing);
@@ -295,7 +309,7 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
       scene.remove(group);
     }
     Object.values(tagEls).forEach((el) => el.remove());
-    tagEls = {}; bodies = []; pickable = [kraken.pick]; lanes = [];
+    tagEls = {}; bodies = []; pickable = [kraken.pick, ...graveBalls]; lanes = [];
   }
 
   // planets: [{ id, name, note, deg, r, y, size, color, logo, ghost, place, zone }]
@@ -346,6 +360,8 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
       }
     });
 
+    for (const g of yard.graves) worlds.push({ id: 'grave:' + g.id, name: g.name, note: '', pos: hypnos.at[g.id].clone(), radius: hypnos.radius[g.id], grave: g.kind, until: g.until || 0, box: null });
+
     // Lanes: one per pair of planets that trade with each other, thicker for deeper pools.
     const at = Object.fromEntries(worlds.map((w) => [w.id, w]));
     const top = Math.max(0, ...links.map((l) => l.value));
@@ -363,6 +379,7 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
     }
 
     for (const w of worlds) {
+      if (w.grave) continue; // its name is on the headstone
       const tag = document.createElement('button');
       tag.type = 'button';
       tag.className = 'tag' + (w.place ? ' place' : '') + (w.ghost ? ' ghost' : '');
@@ -430,6 +447,10 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
     if (!w) return;
     view.auto = false; view.tilted = true;
     following = !!w.creature;
+    const out = Math.atan2(w.pos.z, w.pos.x);
+    // Hypnos is seen from the Moon's side, through its gate; a grave from in front of its stone.
+    if (id === 'place:hypnos') { glideTo({ az: out + Math.PI, pol: 1.36, dist: 23 + 14 * tall(), x: hypnos.centre.x, y: 2.4, z: hypnos.centre.z }); return; }
+    if (w.grave) { glideTo({ az: out + Math.PI + 0.22 * hypnos.side[id.slice(6)], pol: 1.32, dist: 7.4 + 3.5 * tall(), x: w.pos.x, y: w.pos.y - 0.75, z: w.pos.z }); return; }
     glideTo({ az: w.moon ? view.az : w.creature ? kraken.front() + 0.5 : Math.atan2(w.pos.z, w.pos.x) + 0.42, pol: 1.22, dist: w.radius * (5.4 + 2.2 * tall()) + 0.6, x: w.pos.x, y: w.pos.y, z: w.pos.z });
   }
 
@@ -493,7 +514,7 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
     if (flying) return;
     glide = null;
     canvas.style.cursor = '';
-    flying = createFlight({ THREE, scene, camera, stage, canvas, glowTexture, still, kraken, belt: [PLATE_RADIUS + 1.1, OUTER_RING - 2.4], hooks: flightHooks });
+    flying = createFlight({ THREE, scene, camera, stage, canvas, glowTexture, still, kraken, hypnos, belt: [PLATE_RADIUS + 1.1, OUTER_RING - 2.4], hooks: flightHooks });
     stage.classList.add('flying');
     flying.setWorlds(worlds, lanes);
     flying.setSignals(signals);
@@ -511,7 +532,7 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
   }
 
   const v3 = new THREE.Vector3();
-  let last = performance.now(), clock = 0;
+  let last = performance.now(), clock = 0, gloom = 0;
   const frame = (now) => {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
     if (!still) {
@@ -529,10 +550,16 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
       if (glide.t >= 1) { const then = glide.then; glide = null; if (then) then(); }
     }
     kraken.update(dt, still);
+    hypnos.update(dt, still, camera, selected);
+    // Near Hypnos the light turns cold and the sky dims.
+    gloom += ((camera.position.distanceTo(hypnos.centre) < 17 ? 1 : 0) - gloom) * (1 - Math.exp(-1.2 * dt));
+    sun.intensity = 0.8 - 0.62 * gloom; ambient.intensity = 0.34 - 0.1 * gloom;
+    for (const t of twinkling) t.material.uniforms.uGloom.value = gloom;
     if (following && !flying) {
       if (glide) { glide.to.x = kraken.pos.x; glide.to.y = kraken.pos.y + 0.3; glide.to.z = kraken.pos.z; } else { view.x = kraken.pos.x; view.y = kraken.pos.y + 0.3; view.z = kraken.pos.z; }
     }
-    if (skyFade >= 0 && skyFade < 1) { skyFade = Math.min(1, skyFade + dt / 1.4); skyMat.opacity = skyFade; }
+    if (skyFade >= 0 && skyFade < 1) { skyFade = Math.min(1, skyFade + dt / 1.4); }
+    if (skyFade >= 0) skyMat.opacity = skyFade * (1 - 0.62 * gloom);
     if (flying) {
       flying.update(dt);
     } else {
@@ -546,7 +573,7 @@ export function createChart({ stage, canvas, tags, sectors, onPick, flight: flig
     // The selection ring circles the chosen planet and always faces the viewer.
     const cur = worlds.find((w) => w.id === selected);
     // From close by the planet fills the view and needs no ring.
-    selRing.visible = !!cur && !cur.creature && !flying && camera.position.distanceTo(cur.pos) > cur.radius * 10;
+    selRing.visible = !!cur && !cur.creature && !cur.grave && cur.id !== 'place:hypnos' && !flying && camera.position.distanceTo(cur.pos) > cur.radius * 10;
     if (cur) {
       selRing.position.copy(cur.pos);
       selRing.scale.setScalar(cur.radius * 1.3 + 0.12);

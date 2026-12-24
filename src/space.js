@@ -142,15 +142,16 @@ function pointCloud(THREE, pos, tint, size, phase, pixelRatio) {
   geo.setAttribute('size', new THREE.BufferAttribute(size, 1));
   geo.setAttribute('phase', new THREE.BufferAttribute(phase, 1));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uScale: { value: pixelRatio } },
+    uniforms: { uTime: { value: 0 }, uScale: { value: pixelRatio }, uGloom: { value: 0 } },
     vertexShader: `
       attribute vec3 tint; attribute float size; attribute float phase;
-      uniform float uTime; uniform float uScale;
+      uniform float uTime; uniform float uScale; uniform float uGloom;
       varying vec3 vTint;
       void main() {
         float tw = 0.8 + 0.2 * sin(uTime * (0.5 + phase * 1.3) + phase * 40.0);
         vTint = tint * tw;
-        gl_PointSize = size * uScale;
+        // Near the graveyard most stars go out.
+        gl_PointSize = size * uScale * (1.0 - uGloom * step(phase, 0.72));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: `

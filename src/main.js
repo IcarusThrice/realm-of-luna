@@ -4,7 +4,7 @@ import { ERIS_LIQUIDITY_HUB, ERIS_CONNECTORS, PEGS, USDC_INJ } from './config.js
 import { TOKENS, UNKNOWN_TOKEN, SECTORS, POOLS, ALLIANCE, OUTER } from './realm.js';
 import { loadLive, loadAlliance, loadStaked, loadTribute, loadEmission, loadTokenFacts, loadQuotes, loadMarket, loadValidators, loadProposals, loadForum, lunaUsd, redeemRates } from './chain.js';
 import { buildSystems, mergeAlliance, stakesFor, gaugeEmission, tokenIndex, gapFlag, priceGaps, formatCountdown, formatAmount, formatMass, pairName } from './model.js';
-import { ZONES, PLACES, PLACE_ORBIT, APPS, EXCHANGES, NFTS, CHECKED, FORUM, buildWorlds, layoutWorlds, splitPools, rankValidators, cleanTopics } from './worlds.js';
+import { ZONES, PLACES, PLACE_ORBIT, GRAVES, APPS, EXCHANGES, NFTS, CHECKED, FORUM, buildWorlds, layoutWorlds, splitPools, rankValidators, cleanTopics } from './worlds.js';
 import { TOPICS, COPIED } from './forum-copy.js';
 import { createChart } from './scene.js';
 import { logoFor, keysForSymbol } from './logos.js';
@@ -61,7 +61,8 @@ const ago = (at) => { const d = Math.floor((Date.now() - at) / 864e5); return d 
 const lunaToken = () => tokens.uluna || null;
 const planetById = (id) => planets.find((p) => p.id === id);
 const placeById = (id) => PLACES.find((p) => 'place:' + p.id === id);
-const nameOf = (id) => (id === 'kraken' ? 'Kraken' : (placeById(id) || planetById(id) || { name: '' }).name);
+const graveById = (id) => GRAVES.find((g) => 'grave:' + g.id === id);
+const nameOf = (id) => (id === 'kraken' ? 'Kraken' : (placeById(id) || graveById(id) || planetById(id) || { name: '' }).name);
 // Price gaps become gems on the lanes in flight: those in deep pools first, then in small ones.
 const gapSignals = () => {
   const thin = Object.values(tokens).flatMap((t) => t.checks.filter((c) => !c.sets && c.depth >= 100 && gapFlag(c, t.unit) === 'thin').map((c) => ({ ...c, symbol: t.symbol, thin: true })));
@@ -70,14 +71,14 @@ const gapSignals = () => {
   for (const g of [...priceGaps(tokens), ...thin]) if (!all.has(g.id)) all.set(g.id, g);
   return Array.from(all.values()).slice(0, 6).map((g) => ({ pool: g.id, gap: g.gap, title: `${g.symbol} in ${g.name}`, text: `${signed(g.gap)} against the other pools. ` + (g.thin ? 'The pool is small, so a trade of any size would close the gap' : 'It can be a real gap or an error, and fees can eat it') }));
 };
-const slug = (id) => (id.startsWith('place:') ? id.slice(6) : id).toLowerCase();
+const slug = (id) => (/^(place|grave):/.test(id) ? id.slice(6) : id).toLowerCase();
 const mainForm = (p) => p.forms.find((f) => f.token && f.token.price != null) || p.forms[0] || null;
 const logoOf = (p) => { for (const f of p.forms) { const l = logoFor(f.key, f.symbol); if (l) return l; } return p.moon ? logoFor('uluna', 'LUNA') : null; };
 const colorOf = (p) => { for (const f of p.forms) if (TOKENS[f.symbol]) return TOKENS[f.symbol]; return UNKNOWN_TOKEN; };
 
 // --- The map -------------------------------------------------------------------------------------------
 const chart = createChart({
-  stage: $('stage'), canvas: $('gl'), tags: $('tags'), sectors: ZONES,
+  stage: $('stage'), canvas: $('gl'), tags: $('tags'), sectors: ZONES, yard: { graves: GRAVES, place: PLACES.find((p) => p.id === 'hypnos') },
   onPick: (id) => { if (chart.flight()) chart.flight().setGoal(id); else open(id); },
   flight: {
     sound: () => sound,
@@ -114,7 +115,7 @@ function drawMap() {
   showStamps();
   if (!chart) return;
   const coins = planets.filter((p) => !p.moon).map((p) => ({ id: p.id, name: p.name, note: p.live ? formatMass(p.value, unit()) + ' in pools' : '', deg: p.deg, r: p.r, y: p.y, size: p.size, zone: p.zone, color: colorOf(p), logo: logoOf(p), ghost: !p.live }));
-  const places = PLACES.map((p) => ({ ...p, id: 'place:' + p.id, r: PLACE_ORBIT, place: true }));
+  const places = PLACES.map((p) => ({ ...p, id: 'place:' + p.id, r: p.r || PLACE_ORBIT, place: true }));
   chart.setWorlds([...coins, ...places], built.lanes);
   chart.setSignals(quoted ? gapSignals() : []);
 }
@@ -162,7 +163,7 @@ function leaveShip() {
 // --- The panel -------------------------------------------------------------------------------------------
 function render() {
   const panel = $('panel');
-  const page = view.kind === 'world' ? (view.id === 'kraken' ? krakenPage() : view.id.startsWith('place:') ? placePage(view.id) : planetPage(view.id)) : view.kind === 'pool' ? poolPage(view.id) : homePage();
+  const page = view.kind === 'world' ? (view.id === 'kraken' ? krakenPage() : graveById(view.id) ? gravePage(view.id) : view.id.startsWith('place:') ? placePage(view.id) : planetPage(view.id)) : view.kind === 'pool' ? poolPage(view.id) : homePage();
   panel.replaceChildren(...page.flat(Infinity).filter(Boolean));
 }
 
@@ -202,6 +203,31 @@ function krakenPage() {
     h('p', { class: 'note' }, 'The octopus is the emblem of Deep State, the team behind this map.'),
   ];
 }
+// --- Hypnos, the graveyard -----------------------------------------------------------------------------
+const asleep = () => GRAVES.filter((g) => g.kind !== 'hole');
+const daysLeft = (g) => (g.until ? Math.ceil((g.until - Date.now()) / 864e5) : 0);
+const graveRow = (g) => row({ title: g.name, right: g.kind === 'hole' ? 'Empty' : daysLeft(g) > 0 ? `${count(daysLeft(g), 'day')} left` : 'At rest', sub: g.shape, on: () => open('grave:' + g.id) });
+function gravePage(id) {
+  const g = graveById(id), left = daysLeft(g);
+  // What is still on the map: coins caught up in the closing, or the exchange's own pools.
+  const keys = g.closing ? Object.keys(tokens).filter((k) => { const n = tokenNotice(k); return n && n.id === g.closing; }) : [];
+  const pools = g.venue ? systems.filter((s) => s.venue === g.venue).sort((a, b) => (b.value || 0) - (a.value || 0)) : [];
+  const { shown, hidden } = splitPools(pools);
+  const coins = Array.from(new Set(keys.map((k) => planets.find((p) => p.forms.some((f) => f.key === k))).filter(Boolean)));
+  return [
+    back('Hypnos', () => open('place:hypnos')),
+    head({ eyebrow: g.kind === 'hole' ? 'Nobody rests here' : left > 0 ? 'Falling asleep' : 'At rest', name: g.name, about: g.about }),
+    g.until && h('dl', { class: 'stats' }, stat(left > 0 ? 'Time left' : 'Closed', formatDay(g.until), left > 0 ? count(left, 'day') : 'Over')),
+    flyButton(id),
+    section('What you are looking at', h('p', { class: 'about' }, g.shape)),
+    keys.length > 0 && section('Can money still get out?', notices(keys)),
+    g.venue && section('Can money still get out?', h('p', { class: 'about' }, `The pools are still on the chain, so what people put in is still there. With no site, taking it out means calling the pool contract yourself or using another app that can. We have not tested a withdrawal.`)),
+    coins.length > 0 && section('Coins it touches', h('div', { class: 'chips' }, coins.map((p) => h('button', { type: 'button', on: () => open(p.id) }, logoOf(p) && h('img', { src: logoOf(p), alt: '' }), p.name)))),
+    pools.length > 0 && section('Its pools', shown.map(poolRow), hidden > 0 && h('p', { class: 'about small' }, `${count(hidden, 'smaller pool')} not listed.`)),
+    (g.url || g.venue) && h('p', { class: 'note' }, g.url ? link(g.url, 'Check it yourself') : pools[0] && link(`${EXPLORER}/address/${pools[0].pair}`, 'See its largest pool on the explorer'), g.venue && ` Site last checked ${CHECKED}.`),
+  ];
+}
+const formatDay = (at) => new Date(at).toLocaleDateString('en-US', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
 const keyOf = (symbol) => keysForSymbol(symbol)[0];
 
 function homePage() {
@@ -214,8 +240,9 @@ function homePage() {
     chart && !chart.flight() && h('button', { type: 'button', class: 'fly', on: () => board() }, 'Fly the ship'),
     section('Places', h('div', { class: 'chips' }, PLACES.map((p) => chip('place:' + p.id, p.name, p.logo)))),
     section('Out there', row({ title: 'The Kraken', right: tamed ? 'Won over' : 'Not met', sub: tamed ? 'It flies with you when you come near' : 'Lives in the dust belt. Bring your shields', on: () => open('kraken') }),
+      row({ title: 'Hypnos, the Graveyard', right: `${asleep().length} asleep`, sub: 'Past the dust belt. Where closed protocols rest', on: () => open('place:hypnos') }),
       signals.length ? [h('p', { class: 'about small' }, 'Signals you picked up. Each is a pool whose price is out of line with the others:'), signals.map(signalRow)] : h('p', { class: 'about small' }, 'Green gems on the lanes mark pools whose price is out of line. Fly through one to read it.')),
-    closing.length > 0 && section('Closing down', closing),
+    closing.length > 0 && section('Closing down', closing, h('button', { type: 'button', class: 'crumb', on: () => open('place:hypnos') }, 'See them in Hypnos \u2192')),
     section('Coins', h('div', { class: 'list' },
       h('div', { class: 'chips' }, chip('luna', 'LUNA', logoFor('uluna', 'LUNA'))),
       Object.entries(ZONES).map(([key, z]) => {
@@ -350,6 +377,10 @@ function placePage(id) {
   const top = [back('Whole map', goHome)];
   const title = (about) => head({ eyebrow: place.note, name: place.name, logo: place.logo, about });
   const fly = flyButton(id);
+  if (place.id === 'hypnos') return [...top, title('Here sleep the protocols. When one closes or is lost, it gets a grave out here, with the kind of star death that fits. The night watchman keeps the lantern lit.'), fly,
+    section('The graves', asleep().map(graveRow)),
+    section('Kept empty', GRAVES.filter((g) => g.kind === 'hole').map(graveRow)),
+    h('p', { class: 'note' }, 'Only confirmed closures get a grave, never rumours. Each one links to where you can check it.')];
   if (place.id === 'forum') {
     const open = Array.isArray(proposals) ? proposals.filter((p) => p.voting) : [], waiting = Array.isArray(proposals) ? proposals.filter((p) => !p.voting && p.ends > Date.now()) : [];
     const propRow = (p) => row({ title: `${p.id}: ${p.title}`, right: p.yes != null ? `${(p.yes * 100).toFixed(1)}% yes` : null, sub: (p.voting ? 'Voting ends' : 'Needs its deposit') + ' in ' + formatCountdown(p.ends - Date.now()), href: p.thread || `https://ping.pub/terra/gov/${p.id}` });
@@ -429,7 +460,7 @@ refresh(buildSystems(POOLS));
 {
   // A link such as #usdc or #forum opens that planet.
   const want = decodeURIComponent(location.hash.slice(1)).toLowerCase();
-  const id = want && ['kraken', ...PLACES.map((p) => 'place:' + p.id), ...planets.map((p) => p.id)].find((x) => slug(x) === want);
+  const id = want && ['kraken', ...PLACES.map((p) => 'place:' + p.id), ...GRAVES.map((g) => 'grave:' + g.id), ...planets.map((p) => p.id)].find((x) => slug(x) === want);
   if (id) open(id);
 }
 

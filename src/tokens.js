@@ -75,7 +75,7 @@ const AXELAR = {
   after: "Axelar's deadline to bridge these coins out of Terra was January 14, 2027. Check with Axelar before you buy or hold them.",
 };
 const NOBLE = {
-  id: 'noble', title: "Circle is pausing Noble's USDC", until: Date.UTC(2027, 0, 12), url: 'https://x.com/cosmoshub/status/2098085683390751081',
+  id: 'noble', title: "Circle is pausing Noble's USDC", until: Date.UTC(2027, 0, 12), url: 'https://www.circle.com/blog/circle-is-discontinuing-support-for-usdc-and-cctp-v1-on-noble',
   before: 'It is set to pause on January 12, 2027. USDC still inside a pool then does not qualify for a manual refund from Circle. USDC from Injective (USDC.inj) is not affected.',
   after: "Circle's date for pausing this USDC was January 12, 2027. Check with Circle about refunds before you buy or hold it. USDC from Injective (USDC.inj) is a different version.",
 };

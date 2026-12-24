@@ -51,6 +51,8 @@ export const PLACES = [
   { id: 'exchanges', name: 'Exchanges', color: '#2f7d6b', size: 1.15, deg: 316, y: 2.1, note: 'Where coins trade', logo: icon('#2f7d6b', '<path d="M68 104h112l-30-30M188 152H76l30 30"/>') },
   { id: 'apps', name: 'Apps', color: '#6a55b0', size: 1.15, deg: 244, y: 1.4, note: 'What you can use', logo: icon('#6a55b0', '<path d="M72 72h44v44H72zM140 72h44v44h-44zM72 140h44v44H72zM140 140h44v44h-44z"/>') },
   { id: 'nfts', name: 'NFTs', color: '#a8427a', size: 1.05, deg: 172, y: 2.3, note: 'Art and collectibles', logo: icon('#a8427a', '<path d="M64 72h128v112H64z"/><path d="M80 164l34-40 24 26 16-16 22 30"/><circle cx="154" cy="102" r="9"/>') },
+  // Off on its own, beyond the dust belt.
+  { id: 'hypnos', name: 'Hypnos', color: '#3a4160', size: 1.05, deg: 136, r: PLATE_RADIUS + 23, y: -0.6, note: 'The Graveyard', logo: icon('#2a3150', '<path d="M150 62a68 68 0 1 0 44 98 56 56 0 0 1-44-98z"/><path d="M168 60h30l-30 34h30"/>') },
 ];
 
 const planetBySymbol = new Map(PLANETS.flatMap((p) => p.symbols.map((s) => [s, p])));
@@ -148,6 +150,23 @@ export function layoutWorlds(planets) {
   }
   return planets;
 }
+
+// Who sleeps in Hypnos, the graveyard. Only confirmed events, each with a page that shows it.
+// `since` and `until` pace the scenery by the real calendar; without `until` it is over.
+export const GRAVES = [
+  { id: 'axelar', name: 'Axelar\u2019s bridge', kind: 'wormhole', closing: 'axelar', stone: ['AXELAR', 'Bridge to Terra', 'until 14 January 2027'], since: Date.UTC(2026, 11, 3), until: Date.UTC(2027, 0, 14),
+    shape: 'A wormhole. It is a little smaller every day, and it shuts on the deadline.', about: 'Axelar voted to end its links to 23 chains, Terra among them.', url: 'https://www.axelar.network/blog/discontinuing-23-chain-integrations' },
+  { id: 'noble', name: 'Noble\u2019s USDC', kind: 'ice', closing: 'noble', stone: ['NOBLE USDC', 'Circle pauses it', '12 January 2027'], since: Date.UTC(2026, 8, 10), until: Date.UTC(2027, 0, 12),
+    shape: 'A planet icing over. By the pause date it will be frozen solid.', about: 'Circle is ending USDC on Noble. Cosmos is moving to the USDC issued on Injective.', url: 'https://www.circle.com/blog/circle-is-discontinuing-support-for-usdc-and-cctp-v1-on-noble' },
+  { id: 'stride', name: 'Stride', kind: 'dwarf', closing: 'stride', stone: ['STRIDE', 'Staking closed', '12 October 2026'],
+    shape: 'A white dwarf: the small, calm star a giant leaves when it lets go of its outer layers.', about: 'Stride wound itself down on purpose, in good order, while it still had the means to.', url: 'https://app.stride.zone/?chain=LUNA' },
+  { id: 'phoenix', name: 'Phoenix DEX', kind: 'pulsar', venue: 'Phoenix', stone: ['PHOENIX', 'The lights are off', 'The pools are not'],
+    shape: 'A neutron star: tiny, dense, and still spinning.', about: 'Its site has closed, but its pools are still on the chain.' },
+  { id: 'ura', name: 'Ura', kind: 'pulsar', venue: 'Ura', stone: ['URA', 'Site closed', 'Still spinning'],
+    shape: 'A neutron star, smaller than Phoenix and spinning faster.', about: 'Its site has closed, but its pools are still on the chain.' },
+  { id: 'tartarus', name: 'Tartarus', kind: 'hole', stone: ['TARTARUS', 'Reserved', 'May it stay empty'],
+    shape: 'A black hole. Fly too close and it swallows the ship.', about: 'This spot is kept for a protocol lost to a confirmed hack. Nobody is in it.' },
+];
 
 // Pools too small to be worth a row are counted, not listed.
 export function splitPools(pools, floor = 25) {

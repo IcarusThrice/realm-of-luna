@@ -7,7 +7,7 @@ const CRUISE = 2.6, BOOST = 5.4, TURN = 1.7, EDGE = 31;
 const LANE_REACH = 0.55, SHIELD = 4;
 const ROCKS = 90, SPARKS = 60, SHOTS = 14;
 
-export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture, still, belt, kraken, hooks }) {
+export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture, still, belt, kraken, hypnos, hooks }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const root = new THREE.Group();
   scene.add(root);
@@ -122,6 +122,7 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
   // --- State ---------------------------------------------------------------------------------------
   let worlds = [], lanes = [], goal = null, landed = null, leaving = null;
   const pos = V(6, 5, 6), fwd = V(1, 0, 0), look = V();
+  let inside = false, swept = 0; // in Hypnos or not, and a beat between pulsar beams
   let rage = 0, temper = 10, strike = 0, crush = 0, tough = 0; // the kraken: how long it stays angry, what it can take, its next blow, a beat between wounds
   let yaw = 0, pitch = 0, bank = 0, speed = CRUISE, shield = SHIELD, dust = 0, safe = 0, reload = 0, sound = true, auto = false, orbit = 0, lane = null, told = '';
   const keys = new Set();
@@ -135,6 +136,7 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
   let audio = null;
   const tone = (from, to, secs, type = 'sine', level = 0.06, wait = 0) => {
     if (!sound) return;
+    if (inside) level *= 0.5; // hushed in the graveyard
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
       const t = audio.currentTime + wait, o = audio.createOscillator(), g = audio.createGain();
@@ -168,16 +170,18 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
     hooks.onGoal && hooks.onGoal(goal.id);
   };
 
+  // How near the ship comes before it stops: beside a grave it keeps a respectful distance.
+  const dock = (w) => (w.grave ? 1.9 : w.radius + 0.42);
   function takeOff(from) {
     landed = null;
     leaving = from; // the planet just left does not pull or catch the ship until it is clear
-    const out = goal && goal !== from ? goal.pos.clone().sub(from.pos) : from.pos.clone().setY(0);
+    const out = goal && goal !== from ? goal.pos.clone().sub(from.pos) : from.pos.clone().setY(0).multiplyScalar(from.grave || from.id === 'place:hypnos' ? -1 : 1); // out of Hypnos is back toward the Moon
     out.y = clamp(out.y, -2, 2);
     if (out.lengthSq() < 0.01) out.set(1, 0, 0);
     out.normalize();
     yaw = Math.atan2(out.z, out.x); pitch = 0.62; bank = 0; // climb clear of the neighbours
     heading();
-    pos.copy(from.pos).addScaledVector(fwd, from.radius + 0.55);
+    pos.copy(from.pos).addScaledVector(fwd, dock(from) + 0.15);
     camera.position.copy(pos).addScaledVector(fwd, -1.1).add(V(0, 0.4, 0));
     look.copy(pos).addScaledVector(fwd, 2);
     speed = CRUISE; safe = 1.5;
@@ -192,9 +196,10 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
     shield = SHIELD;
     stage.classList.add('landed');
     text('f-landed', w.name);
-    [523, 659, 784].forEach((f, i) => tone(f, f, 0.28, 'triangle', 0.06, i * 0.1));
+    if (w.grave) [294, 220].forEach((f, i) => tone(f, f * 0.99, 1.6, 'sine', 0.12, i * 0.5));
+    else [523, 659, 784].forEach((f, i) => tone(f, f, 0.28, 'triangle', 0.06, i * 0.1));
     const first = hooks.onLand(w.id);
-    flash(first ? `New stamp: ${w.name}` : `Landed on ${w.name}`, 4);
+    flash(w.grave ? w.until > Date.now() ? `Falling asleep: ${w.name}` : `Here sleeps ${w.name}` : first ? `New stamp: ${w.name}` : `Landed on ${w.name}`, 4);
     if (goal === w) nextGoal();
   }
   function hit(at, why) {
@@ -273,6 +278,58 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
     if (goal && goal.creature) nextGoal();
   }
 
+  // --- Hypnos, the graveyard ------------------------------------------------------------------------------
+  const HOLE = 1.75;
+  function haunt(dt) {
+    const now = hypnos.near(pos);
+    if (now !== inside) {
+      inside = now;
+      if (now) { flash('Hypnos. Here sleep the protocols', 5); tone(98, 96, 2.6, 'sine', 0.2); tone(147, 146, 2.2, 'sine', 0.1, 0.1); } else flash('Back among the living', 3);
+    }
+    ship.scale.set(1, 1, 1);
+    if (!inside) return false;
+    for (const w of worlds) {
+      if (!w.grave) continue;
+      pull.copy(w.pos).sub(pos);
+      const d = pull.length();
+      // The wormhole tugs at the ship. It is closing, so it cannot take it anywhere.
+      if (w.grave === 'wormhole' && d < 4.5 && !auto) pos.addScaledVector(pull, (0.8 * (1 - d / 4.5) * dt) / d);
+      if (w.grave !== 'hole' || d > 5.5) continue;
+      if (d < HOLE) { swallow(w); return true; }
+      if (!auto || goal === w) {
+        pos.addScaledVector(pull, Math.min((7 / (d * d)) * dt, d) / d);
+        if (!still) ship.scale.set(1 - 0.5 * (1 - d / 5.5), 1 - 0.5 * (1 - d / 5.5), 1 + 2.2 * (1 - d / 5.5) ** 2);
+        if (d < 3.6) flash('Tartarus has hold of the ship. Boost to break away', 0.6);
+      }
+    }
+    // A pulsar's beam shoves the ship as it sweeps past.
+    swept = Math.max(0, swept - dt);
+    if (swept <= 0 && !auto) for (const b of hypnos.beams) {
+      pull.copy(pos).sub(b.pos);
+      const along = pull.dot(b.dir);
+      if (Math.abs(along) > b.reach || Math.abs(along) < 0.6) continue;
+      if (pull.addScaledVector(b.dir, -along).length() > 0.45) continue;
+      swept = 1.6;
+      shove.copy(pos).sub(b.pos).normalize().multiplyScalar(3.2);
+      tone(1400, 500, 0.3, 'sine', 0.06);
+      flash('Swept by a pulsar beam', 1.6);
+      break;
+    }
+    pos.addScaledVector(shove, dt); shove.multiplyScalar(Math.exp(-2.5 * dt));
+    return false;
+  }
+  const shove = V();
+  function swallow(w) {
+    const moon = worlds.find((x) => x.moon);
+    boom(pos, 2.4);
+    tone(300, 28, 1.8, 'sawtooth', 0.09);
+    setAuto(false);
+    ship.scale.set(1, 1, 1); shove.set(0, 0, 0); inside = false;
+    if (goal === w) setGoal('place:hypnos');
+    takeOff(moon);
+    flash('Tartarus swallowed the ship and spat it out at LUNA', 6);
+  }
+
   const boom = (at, size) => { const b = booms.find((x) => x.t >= 1) || booms[0]; b.t = 0; b.size = size; b.s.position.copy(at); b.s.visible = true; };
 
   function fire() {
@@ -296,7 +353,7 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
     for (const w of worlds) {
       if (w === goal) continue;
       gap.copy(w.pos).sub(pos);
-      const ahead = gap.dot(fwd), room = w.radius + 0.9;
+      const ahead = gap.dot(fwd), room = w.grave ? dock(w) + (w.grave === 'hole' ? 3 : 0.6) : w.radius + 0.9;
       if (ahead < 0 || ahead > Math.min(far, 5)) continue;
       const side = gap.addScaledVector(fwd, -ahead); // from the flight path to the planet
       const miss = side.length();
@@ -358,6 +415,22 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
     if (landed) {
       // Circle slowly while the panel is read.
       if (!still) orbit += dt * 0.16;
+      if (landed.grave) {
+        // In front of the headstone, swaying a little. The stone faces the Moon.
+        const a = Math.atan2(-landed.pos.z, -landed.pos.x) + hypnos.side[landed.id.slice(6)] * (still ? 0.22 : 0.22 + Math.sin(clock * 0.25) * 0.16), g = 6.8 + 3 * Math.max(0, 1 - camera.aspect);
+        cam.set(landed.pos.x + Math.cos(a) * g, landed.pos.y + 0.5, landed.pos.z + Math.sin(a) * g);
+        camera.position.lerp(cam, 1 - Math.exp(-2.5 * dt));
+        look.lerp(cam.copy(landed.pos).setY(landed.pos.y - 1.5), 1 - Math.exp(-4 * dt));
+        camera.lookAt(look);
+        ship.position.set(landed.pos.x + Math.cos(a + 0.62) * 2.6, landed.pos.y - 0.9, landed.pos.z + Math.sin(a + 0.62) * 2.6);
+        ship.up.copy(up);
+        ship.lookAt(landed.pos.x, landed.pos.y - 1.2, landed.pos.z);
+        flame.visible = false;
+        zoomTo(48, dt);
+        readout();
+        if (clock > sayUntil) say('Pay your respects, then take off');
+        return;
+      }
       const d = landed.radius * 3.1 + 0.9;
       cam.set(landed.pos.x + Math.cos(orbit) * d, landed.pos.y + landed.radius * 0.9 + 0.3, landed.pos.z + Math.sin(orbit) * d);
       camera.position.lerp(cam, 1 - Math.exp(-3 * dt));
@@ -384,7 +457,7 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
     x = clamp(x, -1, 1); y = clamp(y, -1, 1);
     // Past the edge of the map, the ship is turned back toward the Moon.
     const out = Math.hypot(pos.x, pos.z);
-    if (out > EDGE || Math.abs(pos.y) > 14) {
+    if ((out > EDGE && pos.distanceTo(hypnos.centre) > hypnos.reach + 1.5) || Math.abs(pos.y) > 14) {
       x = clamp(angle(Math.atan2(-pos.z, -pos.x) - yaw) * 2, -1, 1);
       y = clamp((clamp((2 - pos.y) / 12, -0.6, 0.6) - pitch) * 2, -1, 1);
       flash('Edge of the map. Turning you around', 1);
@@ -405,20 +478,22 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
     pos.addScaledVector(fwd, speed * dt);
 
     // Gravity: bigger planets pull harder, but only close by.
-    if (leaving && pos.distanceTo(leaving.pos) > leaving.radius + 1.3) leaving = null;
+    if (leaving && pos.distanceTo(leaving.pos) > dock(leaving) + 0.88) leaving = null;
     for (const w of worlds) {
       if (w === leaving || w.creature) continue;
       pull.copy(w.pos).sub(pos);
       const d = pull.length(), reach = w.radius * 2.6 + 0.4;
-      if (d < w.radius + 0.42) {
+      if (w.grave === 'hole') continue; // see haunt()
+      if (d < dock(w)) {
         if (!auto || w === goal) { land(w); return; }
-        pos.addScaledVector(pull, (d - w.radius - 0.42) / d); // on autopilot, skim past anywhere else
-      } else if (d < reach && (!auto || w === goal)) pos.addScaledVector(pull, (0.9 * w.radius * (1 - d / reach) * dt) / d);
+        pos.addScaledVector(pull, (d - dock(w)) / d); // on autopilot, skim past anywhere else
+      } else if (!w.grave && d < reach && (!auto || w === goal)) pos.addScaledVector(pull, (0.9 * w.radius * (1 - d / reach) * dt) / d);
     }
 
     // Its body is solid: the ship glances off.
     pull.copy(pos).sub(cam.copy(kraken.pos).setY(kraken.pos.y + 0.7));
     if (pull.lengthSq() < 1.7 * 1.7 && !friend()) { if (pull.lengthSq() < 0.001) pull.set(1, 0, 0); pos.copy(cam).addScaledVector(pull.normalize(), 1.7); }
+    if (haunt(dt)) return;
     meetKraken(dt);
     for (const g of gems) {
       if (!g.mesh.visible || g.mesh.position.distanceTo(pos) > 0.6) continue;
@@ -466,7 +541,7 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
   function readout() {
     camera.updateMatrixWorld();
     pointAtGoal();
-    text('f-dist', goal && !landed ? `${Math.max(0, goal.pos.distanceTo(pos) - goal.radius).toFixed(1)} away` : '');
+    text('f-dist', goal && !landed ? `${Math.max(0, goal.pos.distanceTo(pos) - (goal.grave ? dock(goal) : goal.radius)).toFixed(1)} away` : '');
     text('f-speed', landed ? '0' : (speed * 100).toFixed(0));
     text('f-dust', String(dust));
     const s = $('f-shield');
@@ -540,7 +615,7 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
     setGoal(id) { if (landed && landed.id === id) return; setGoal(id); if (landed) takeOff(landed); },
     setAuto,
     update,
-    state: () => ({ pos: pos.toArray(), goal: goal && goal.id, landed: landed && landed.id, speed, shield, dust, auto, lane: lane && lane.name, kraken: kraken.mood(), temper, far: kraken.pos.distanceTo(pos), gems: gems.filter((g) => g.mesh.visible).length }),
+    state: () => ({ pos: pos.toArray(), goal: goal && goal.id, landed: landed && landed.id, speed, shield, dust, auto, lane: lane && lane.name, inside, kraken: kraken.mood(), temper, far: kraken.pos.distanceTo(pos), gems: gems.filter((g) => g.mesh.visible).length }),
     dispose() {
       calm();
       kraken.setMood('calm'); kraken.go('roam');

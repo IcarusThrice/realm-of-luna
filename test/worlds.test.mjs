@@ -44,7 +44,7 @@ test('no two planets overlap, whatever their size', () => {
     assert.ok(ZONES[p.zone]);
     for (const q of planets) if (p !== q) assert.ok(Math.hypot(...at(p).map((v, i) => v - at(q)[i])) > 2.1, `${p.id} and ${q.id}`);
   }
-  assert.equal(new Set(PLACES.map((p) => p.id)).size, 5);
+  assert.equal(new Set(PLACES.map((p) => p.id)).size, 6);
 });
 
 test('validators are ranked, with how few hold a third', () => {
@@ -63,4 +63,17 @@ test('forum topics keep only what is shown and always link to the forum', () => 
 test('dust pools are counted, not listed', () => {
   const p = (value, live = true) => ({ live, value, unit: 'USD' });
   assert.deepEqual([splitPools([p(100), p(3), p(null, false)]).shown.length, splitPools([p(100), p(3)]).hidden], [2, 1]);
+});
+
+test('every grave can be checked, and its pace follows the calendar', async () => {
+  const { GRAVES } = await import('../src/worlds.js');
+  const { OUTER } = await import('../src/realm.js');
+  assert.equal(GRAVES.filter((g) => g.kind === 'hole').length, 1);
+  for (const g of GRAVES) {
+    assert.ok(g.stone.length >= 2 && g.about && g.shape, g.id);
+    if (g.kind === 'hole') continue; // empty
+    if (g.url) assert.match(g.url, /^https:\/\//);
+    else assert.ok(OUTER.some((p) => p.venue === g.venue && p.pair), `${g.id} has neither a link nor a pool to point to`);
+    if (g.until) assert.ok(g.since < g.until);
+  }
 });
