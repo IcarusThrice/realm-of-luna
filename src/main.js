@@ -229,7 +229,7 @@ function homePage() {
       ['Alliance', 'The Terra Liquidity Alliance, which pays LUNA rewards to people who stake their pool shares through Eris.'],
       ['Prices', luna && luna.unit === 'USD' ? 'What the pools on Terra pay for a small trade, taking one USDC from Injective as one dollar.' : 'Worked out from the pools on Terra.'],
     ].flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]))),
-    h('p', { class: 'note' }, 'This site only reads public data. It never asks for a wallet. Nothing here is financial advice. ', h('a', { href: '/discover' }, 'Pair finder')),
+    h('p', { class: 'note' }, 'This site only reads public data. It never asks for a wallet. Nothing here is financial advice. ', h('a', { href: 'discover' }, 'Pair finder')),
   ];
 }
 
