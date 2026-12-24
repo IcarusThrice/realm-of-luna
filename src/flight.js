@@ -221,8 +221,8 @@ export function createFlight({ THREE, scene, camera, stage, canvas, glowTexture,
     tough = Math.max(0, tough - dt);
     if (friend()) {
       // It swims alongside and clears rocks out of the way.
-      beside.copy(pos).addScaledVector(fwd, -0.6).add(V(-Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(-2.6)).setY(pos.y - 0.9);
-      kraken.go('follow', beside);
+      beside.copy(pos).addScaledVector(fwd, 3.4).add(V(-Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(-2.5)).setY(pos.y + fwd.y * 3.4 - 0.4);
+      kraken.go('follow', beside, fwd);
       crush = Math.max(0, crush - dt);
       if (crush <= 0) {
         const r = rocks.find((x) => x.mesh.visible && x.mesh.position.distanceTo(kraken.pos) < 3.6);

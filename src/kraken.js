@@ -55,7 +55,7 @@ export function createKraken(THREE, glowTexture, [inner, outer]) {
 
   const pos = new THREE.Vector3(mid, 1.4, 0);
   let turn = 2.4, clock = 0, mode = 'roam', mood = 'calm', lash = 0, flash = 0;
-  const goal = new THREE.Vector3(), step = new THREE.Vector3(), prey = new THREE.Vector3(), local = new THREE.Vector3(), facing = new THREE.Vector3(0, 0, 1);
+  const goal = new THREE.Vector3(), step = new THREE.Vector3(), prey = new THREE.Vector3(), ahead = new THREE.Vector3(0, 0, 1), local = new THREE.Vector3(), facing = new THREE.Vector3(0, 0, 1);
   pos.set(mid * Math.cos(turn), 1.4, mid * Math.sin(turn));
 
   const a = new THREE.Vector3(), b = new THREE.Vector3(), dir = new THREE.Vector3(), rest = new THREE.Vector3();
@@ -108,7 +108,7 @@ export function createKraken(THREE, glowTexture, [inner, outer]) {
       turn = Math.atan2(pos.z, pos.x);
     } else {
       goal.copy(prey);
-      swim(7.5, dt, prey);
+      swim(7.5, dt, step.copy(prey).sub(pos).length() > 0.8 ? prey : step.copy(pos).add(ahead).clone());
       turn = Math.atan2(pos.z, pos.x);
     }
     lash = Math.max(0, lash - dt * 1.5);
@@ -128,7 +128,7 @@ export function createKraken(THREE, glowTexture, [inner, outer]) {
     mood: () => mood,
     front: () => Math.atan2(facing.z, facing.x), // the way it faces, for a camera that wants its face
     setMood(next) { mood = next; eyeMat.color.set(COLOURS[next]); glowMat.color.set(COLOURS[next]); skin.emissive.set(next === 'friend' ? 0x2a6a60 : 0x6a2a2a); },
-    go(next, at) { mode = next; if (at) prey.copy(at); },
+    go(next, at, way) { mode = next; if (at) prey.copy(at); if (way) ahead.copy(way); },
     grab(at) { lash = 1; local.copy(at); group.worldToLocal(local); },
     hurt() { flash = 1; },
   };
