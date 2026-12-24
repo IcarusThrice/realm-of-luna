@@ -1,0 +1,23 @@
+<!doctype html><meta charset=utf-8><meta name=robots content=noindex><title>audit6</title><p id=st>start</p><div id=o></div>
+<script type=module>
+import * as C from './src/chain.js';import {FACTORIES,KNOWN_ASSETS} from './src/config.js';import {POOLS} from './src/realm.js';
+const st=t=>document.getElementById('st').textContent=t;
+const put=(id,l)=>{const p=document.createElement('pre');p.textContent='## '+id+'\n'+l.join('\n');document.getElementById('o').append(p)};
+const J=async(n,f,k=700)=>{try{return n+' '+JSON.stringify(await f()).slice(0,k)}catch(e){return n+' ERR '+e.message.slice(0,200)}};
+const probe=async(a,O,k=700)=>{const r=await C.probeContract(a);O.push(a+' queries '+r.queries.join(',')+' :: '+(r.queries.length?'':r.rejection.slice(0,300)));for(const [q,v] of Object.entries(r.results))O.push('   '+q+' '+JSON.stringify(v).slice(0,k))};
+(async()=>{
+ const E=[];await probe('terra1vvpxh6ags8ejp8wdah8jm8uwlckktmkkjyvva74yu8yefaza0uyqsdaygq',E,3000);
+ const l=(await C.lcdGet('/cosmwasm/wasm/v1/code/4128/contracts?pagination.limit=100')).contracts;E.push('pools on code 4128: '+l.length);
+ await probe(l[0],E,900);
+ for(const a of l){const b=(await C.lcdGet('/cosmos/bank/v1beta1/balances/'+a+'?pagination.limit=50')).balances;let amp='';try{amp=(await C.smart('terra1ecgazyd0waaj3g7l9cmy5gulhxkps2gmxu9ghducvuypjq68mq2s5lvsct',{balance:{address:a}})).balance}catch(e){}
+  E.push('BAL '+a+' '+b.map(x=>(KNOWN_ASSETS[x.denom]?.symbol||x.denom.slice(0,60))+':'+(Number(x.amount)/10**(KNOWN_ASSETS[x.denom]?.decimals||6)).toPrecision(6)).join(' + ')+' cw ampLUNA '+Number(amp)/1e6)}
+ put('estima',E);
+ const T=[];await probe('terra1p3sea2vjewtr9ap4hv7nc75k5jc852ftf0w5u06wsk420y5urc9s9xtxdj',T,500);put('transmuter',T);
+ st('holders');const known=new Map(POOLS.filter(p=>p.pair).map(p=>[p.pair,'ON MAP '+p.a+'-'+p.b]));for(const [v,f] of Object.entries(FACTORIES))for(const p of await C.listFactoryPairs(f))if(!known.has(p.contract_addr))known.set(p.contract_addr,'listed pair on '+v);
+ const px={'USDC.inj':1,'USDC.axl':1,'USDC.noble':1,USDT:1,'USDT.axl':1,EURe:1.07,'wBTC.atom':48400,PAXG:3690,ATOM:.95,INJ:5.1,stLUNA:.055,FUEL:.0008};
+ const H=new Map();for(const [k,v] of Object.entries(KNOWN_ASSETS)){if(!px[v.symbol])continue;let next='',n=0;for(let i=0;i<25;i++){let r;try{r=await C.lcdGet('/cosmos/bank/v1beta1/denom_owners_by_query?denom='+encodeURIComponent(k)+'&pagination.limit=1000'+(next?'&pagination.key='+encodeURIComponent(next):''))}catch(e){try{r=await C.lcdGet('/cosmos/bank/v1beta1/denom_owners/'+encodeURIComponent(k)+'?pagination.limit=1000'+(next?'&pagination.key='+encodeURIComponent(next):''))}catch(e2){n+=' ERR '+e2.message;break}}
+   for(const o of r.denom_owners){n++;if(o.address.length<60)continue;const usd=Number(o.balance.amount)/10**v.decimals*px[v.symbol];if(usd<100)continue;const h=H.get(o.address)||{u:0,w:[]};h.u+=usd;h.w.push(v.symbol+' $'+Math.round(usd));H.set(o.address,h)}next=r.pagination?.next_key;if(!next)break}st('holders '+v.symbol+' '+n)}
+ const out=[];for(const [a,h] of [...H].filter(([a,h])=>h.u>=200&&!(known.get(a)||'').startsWith('ON MAP')).sort((x,y)=>y[1].u-x[1].u).slice(0,60)){let lab='';try{const i=(await C.lcdGet('/cosmwasm/wasm/v1/contract/'+a)).contract_info;lab='"'+i.label.slice(0,80)+'" code '+i.code_id+' by '+i.creator.slice(0,14)}catch(e){}out.push('$'+Math.round(h.u)+' '+a+' '+(known.get(a)||'')+' '+lab+' '+h.w.join(', '))}
+ put('contracts-holding-money-not-on-map',out);st('DONE');
+})().catch(e=>st('FAILED '+e.message+' '+(e.stack||'').slice(0,300)));
+</script>
