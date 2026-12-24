@@ -13,7 +13,8 @@ export const RPC_ENDPOINTS = [
   'https://terra-rpc.polkachu.com',
 ];
 
-// Every exchange with a pool factory on phoenix-1, from DefiLlama's list of Cosmos exchanges.
+// Every exchange with a pool factory on phoenix-1. The first five are on DefiLlama's list of
+// Cosmos exchanges; Dungeon DEX and Estima are not, and were found by reading the chain.
 // SkeletonSwap trades through the White Whale contracts. The pair finder reads all of them.
 export const FACTORIES = {
   Astroport: 'terra14x9fr055x5hvr48hzy2t4q7kvjvfttsvxusa4xsdcy702mnzsvuqprer8r',
@@ -21,7 +22,11 @@ export const FACTORIES = {
   Terraswap: 'terra1466nf3zuxpya8q9emxukd7vftaf6h4psr0a07srl5zw74zh84yjqxl5qul',
   Phoenix: 'terra1pewdsxywmwurekjwrgvjvxvv0dv2pf8xtdl9ykfce2z0q3gf0k3qr8nezy',
   Ura: 'terra1jy84vk4gykw76hr4lydmkz55rzsfsk4v0nn4qjjzkpt00vvstrxqytlgjq',
+  'Dungeon DEX': 'terra1fdmuetmu6mn832y9vd95pfdp7shtc62fjcj9pwd9g0uall2h2f2q8nd4y5',
 };
+// Estima's contracts speak their own language: its factory answers { pools: {} }, and a pool
+// has no { pool: {} } query, so its reserves are read as the balances the contract holds.
+export const ESTIMA_FACTORY = 'terra1vvpxh6ags8ejp8wdah8jm8uwlckktmkkjyvva74yu8yefaza0uyqsdaygq';
 // Astroport factory on phoenix-1 (from docs.astroport.fi).
 export const ASTROPORT_FACTORY = 'terra14x9fr055x5hvr48hzy2t4q7kvjvfttsvxusa4xsdcy702mnzsvuqprer8r';
 
@@ -116,6 +121,7 @@ export const KNOWN_ASSETS = {
   [ibc('65B3EB6263482979FD7A80E3FFB9D0C85CFBF6DB63EB8DDE918B2984A40CEAB6')]: { symbol: 'xASTRO.ntrn', decimals: 6 },
   [ibc('1319C6B38CA613C89D78C2D1461B305038B1085F6855E8CD276FE3F7C9600B4C')]: { symbol: 'wBNB.axl', decimals: 18 },
   [ibc('21F3876A6F5A1A1231768FE8A065C04B5C728632B9B8BA8CA418829E0214D8EE')]: { symbol: 'DYDX', decimals: 18 },
+  [ibc('270398C40C6107EB5F50956901EDC7463BDCB4C4BCA548722DB55ACE4545AEFE')]: { symbol: 'DGN', decimals: 6 },
 };
 
 // Display names for contract tokens whose own symbol clashes with a newer token.

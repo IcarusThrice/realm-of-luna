@@ -30,6 +30,7 @@ export const PLANETS = [
   { name: 'ATOM', zone: 'big', symbols: ['ATOM', 'dATOM', 'stATOM'], about: 'The native coin of the Cosmos Hub, with two staked versions.' },
   { name: 'INJ', zone: 'big', symbols: ['INJ'] },
   { name: 'ETH', zone: 'big', symbols: ['wstETH', 'wETH.axl', 'wETH.wh'], about: 'Ether from Ethereum, in a staked and a plain version.' },
+  { name: 'DGN', zone: 'big', symbols: ['DGN'] },
   { name: 'WHALE', zone: 'big', symbols: ['WHALE', 'ampWHALE', 'boneWHALE'], about: 'The token of White Whale, with two staked versions. Its contracts still run the SkeletonSwap pools.' },
   { name: 'ASTRO', zone: 'local', symbols: ['ASTRO', 'ASTRO.terra', 'ASTRO.cw20', 'xASTRO', 'xASTRO.ntrn'], about: 'The token of Astroport, the exchange most of these pools run on. Its versions trade at very different prices, so check which one you hold.' },
   { name: 'DEEPSTATE', zone: 'local', symbols: ['DEEPSTATE'] },
@@ -131,7 +132,7 @@ export function buildWorlds(systems, tokens = {}, floor = PLANET_FLOOR) {
 // Put every planet in its zone. Positions depend only on the lists above, never on live
 // numbers, so the map looks the same each visit. Size follows value held in pools.
 const RINGS = [6.8, 12.6, 9.7];
-const FIRST_RING = { staked: 2, money: 1, big: 0, local: 1 }; // the combination that keeps planets furthest apart
+const FIRST_RING = { staked: 2, money: 1, big: 2, local: 1 }; // the combination that keeps planets furthest apart
 const LIFT = [0.5, 1.5, 0.95, 1.9, 0.7];
 export function layoutWorlds(planets) {
   const order = (p) => { const i = PLANETS.findIndex((x) => x.name === p.id); return i < 0 ? 999 : i; };
@@ -180,6 +181,7 @@ export const APPS = [
   { name: 'Eris Protocol', url: 'https://www.erisprotocol.com/terra/amplifier/LUNA', about: 'Turns LUNA into ampLUNA and arbLUNA, and runs the Liquidity Alliance.' },
   { name: 'Solid', url: 'https://app.solidcapa.com', about: 'Borrow the SOLID dollar against coins you deposit. From Capapult.' },
   { name: 'Creda', url: 'https://creda.finance', about: 'A money market: lend coins, or borrow against them.' },
+  { name: 'Dungeon Games', url: 'https://www.dungeongames.io', about: 'Free browser and phone games from Dungeon Chain, which now builds on Terra too.' },
   { name: 'DAO DAO', url: 'https://daodao.zone/dao/terra', about: 'Where community groups vote and hold shared funds.' },
   { name: 'Luna Watchtower', url: 'https://icarusthrice.github.io/luna-watchtower/', about: 'A wallet checkup for Terra. Made by Deep State, the team behind this map.' },
   { name: 'Deep State Luna', url: 'https://deepstateluna.com', about: 'The community validator behind this map, with a token scanner.' },
@@ -188,10 +190,13 @@ export const EXCHANGES = [
   { venue: 'Astroport', url: 'https://app.astroport.fi', about: "Terra's main exchange." },
   { venue: 'SkeletonSwap', url: 'https://skeletonswap.backbonelabs.io/terra/swap', about: "BackBone Labs' exchange, on pools built with White Whale's contracts." },
   { venue: 'Terraswap', url: 'https://app.terraswap.io', about: "One of Terra's first exchanges, still open." },
+  { venue: 'Dungeon DEX', url: 'https://dex.dungeongames.io', about: "New in December 2026, from Dungeon Games. It also runs on Dungeon's own chain." },
+  { venue: 'Estima', url: null, about: 'A new exchange, put on the chain by the same wallet as several Eris contracts. We have not found a public site for it yet.' },
   { venue: 'Phoenix', url: null, about: 'Its site has closed. The pools are still on the chain.' },
   { venue: 'Ura', url: null, about: 'Its site has closed. The pools are still on the chain.' },
 ];
 export const NFTS = [
+  { name: 'Luna Paws', url: 'https://voxelkitties.com', about: 'Voxel cats born on Terra, with their own token, PAWS.' },
   { name: 'Openfields NFT', url: 'https://nft.openfields.app/', about: 'A marketplace for collections on Terra. It used to be called Atrium.' },
   { name: 'BackBone Labs', url: 'https://app.backbonelabs.io', about: 'NFT tools and liquid staking across several Cosmos chains, Terra included.' },
 ];

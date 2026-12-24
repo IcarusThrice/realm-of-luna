@@ -13,7 +13,7 @@ import { tokenKind, tokenAbout, marketId, MARKET_IDS } from './tokens.js';
 const $ = (id) => document.getElementById(id);
 const EXPLORER = 'https://chainsco.pe/terra2';
 const TEAM_VALIDATOR = 'terravaloper1re2zywqcy5j9a55mzln0c8wya35qluen2w5vnr';
-const POOL_TYPES = { xyk: 'standard pool', concentrated: 'concentrated pool', stable: 'stable pool' };
+const POOL_TYPES = { xyk: 'standard pool', concentrated: 'concentrated pool', stable: 'stable pool', transmuter: 'one-for-one swap pool' };
 
 // --- What is known so far -----------------------------------------------------------------------
 let systems = [];          // every pool and stake, with its data
@@ -221,7 +221,7 @@ function homePage() {
     gaps.slice(0, 6).map((g) => row({ title: `${g.symbol} in ${g.name}`, right: signed(g.gap), sub: `${money(g.implied, g.unit)} here \u00b7 pool holds ${formatMass(g.depth, g.unit)}`, on: () => openPool(g.id) }))),
     h('details', { class: 'fold' }, h('summary', {}, 'How to read the map'), h('dl', { class: 'key' }, [
       ['Planet', 'One coin, with every version of it inside. USDC reached Terra by three bridges, but it is one planet.'],
-      ['Pools', 'Every pool holding $50 or more on the five exchanges that run on Terra, plus everything in the Alliance. Last checked against the chain on ' + CHECKED + '.'],
+      ['Pools', 'Every pool holding $50 or more on the seven exchanges we have found on Terra, plus everything in the Alliance. Last checked against the chain on ' + CHECKED + '.'],
       ['The Moon', "LUNA, Terra's own coin."],
       ['Lane', 'The pools that trade two coins against each other. Thicker means more money.'],
       ['Ringed planet', 'A place, not a coin: the forum, validators, exchanges, apps and NFTs.'],

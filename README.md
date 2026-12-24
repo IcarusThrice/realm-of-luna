@@ -48,7 +48,7 @@ Any static host works. On Cloudflare Pages: connect this repo, leave the build c
 
 ## Add pools
 
-Open `/discover` on the deployed site (or run `npm run discover`). It lists every pair on the five exchange factories in `FACTORIES` (`src/config.js`) with its reserves, deepest first, and says which are missing from the built-in list. (`npm run discover` covers Astroport only.) Add an entry to `ALLIANCE` or `OUTER` in `src/realm.js` with the pair address and pool type. Name any new bridged token in `KNOWN_ASSETS` in `src/config.js`, or a contract token in `src/logos.js`, then add it to a planet in `PLANETS` in `src/worlds.js`.
+Open `/discover` on the deployed site (or run `npm run discover`). It lists every pair on the exchange factories in `FACTORIES` (`src/config.js`) with its reserves, deepest first, and says which are missing from the built-in list. (`npm run discover` covers Astroport only.) Add an entry to `ALLIANCE` or `OUTER` in `src/realm.js` with the pair address and pool type. Name any new bridged token in `KNOWN_ASSETS` in `src/config.js`, or a contract token in `src/logos.js`, then add it to a planet in `PLANETS` in `src/worlds.js`.
 
 ## Layout
 
@@ -80,7 +80,7 @@ The files in `assets/tokens/` are each project's own mark, taken from the [Cosmo
 
 Last full audit: 24 December 2026.
 
-- Every pool on all five exchange factories was read. The map lists each one holding $50 or more, plus everything in the Alliance.
+- Every pool on seven exchange factories was read. Exchange lists elsewhere miss new ones, so the chain was also swept for unlisted factories, pool tokens, and contracts holding stablecoins, bitcoin or gold. That is how Dungeon DEX, Estima and a $100K USDC swap pool were found. The map lists each one holding $50 or more, plus everything in the Alliance.
 - Reserves come from each pool contract. For 47 pools they were compared with the balances the contracts really hold, and all matched.
 - Bridged tokens in `KNOWN_ASSETS` were traced to their home chain, and none has more in pools than exists on Terra.
 - A price is what the deepest pool pays for a small trade. A staked token also shows what its own contract redeems it for.

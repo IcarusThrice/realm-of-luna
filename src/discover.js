@@ -1,6 +1,6 @@
 // Lists every Astroport pair with its reserves, deepest first. Read-only.
-import { FACTORIES, PEGS, USDC_INJ, ERIS_CONTRACTS, ERIS_GAUGE, PROBE_PATHS } from './config.js';
-import { listFactoryPairs, loadPool, redeemRates, probeContract, rpcSmart, lcdGet } from './chain.js';
+import { FACTORIES, ESTIMA_FACTORY, PEGS, USDC_INJ, ERIS_CONTRACTS, ERIS_GAUGE, PROBE_PATHS } from './config.js';
+import { listFactoryPairs, smart, loadPool, redeemRates, probeContract, rpcSmart, lcdGet } from './chain.js';
 import { rankByDepth, formatAmount } from './model.js';
 import { POOLS } from './realm.js';
 
@@ -20,6 +20,11 @@ async function run() {
       unreached.push(venue);
     }
   }
+  try {
+    pairs.push(...(await smart(ESTIMA_FACTORY, { pools: {} })).map((p) => ({ contract_addr: p.pool_addr, pair_type: { custom: 'concentrated' }, venue: 'Estima' })));
+  } catch (err) {
+    unreached.push('Estima');
+  }
   // Astroport has dropped a few pools from its own list that still hold money.
   const listed = new Set(pairs.map((p) => p.contract_addr));
   const charted = new Set(POOLS.map((p) => p.pair).filter(Boolean));
@@ -30,7 +35,7 @@ async function run() {
   let done = 0;
   const read = async (p, bucket) => {
     try {
-      rows.push({ pair: p.contract_addr, venue: p.venue, type: pairType(p.pair_type), assets: await loadPool(p.contract_addr) });
+      rows.push({ pair: p.contract_addr, venue: p.venue, type: pairType(p.pair_type), assets: await loadPool(p.contract_addr, p.venue) });
     } catch (err) {
       bucket.push(p);
     }

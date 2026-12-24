@@ -13,7 +13,7 @@ const FILE_BY_SYMBOL = {
   ATOM: 'atom', dATOM: 'datom', stATOM: 'statom', INJ: 'inj', PAXG: 'paxg', 'wBTC.atom': 'wbtc', 'wBTC.axl': 'wbtc',
   wstETH: 'wsteth', 'wETH.axl': 'weth', 'wETH.wh': 'weth', 'wBTC.osmo': 'wbtc', 'wBTC.creda.a': 'wbtc', 'USDC.creda.a': 'usdc', 'xASTRO.ntrn': 'xastro',
   ASTRO: 'astro', 'ASTRO.cw20': 'astro-cw20', 'ASTRO.terra': 'astro', xASTRO: 'xastro', CAPA: 'capa', ampCAPA: 'ampcapa', FUEL: 'fuel',
-  ROAR: 'roar', ampROAR: 'amproar', VKR: 'vkr', DEEPSTATE: 'deepstate',
+  ROAR: 'roar', ampROAR: 'amproar', VKR: 'vkr', DGN: 'dgn', DEEPSTATE: 'deepstate',
 };
 
 // Contract and factory tokens, by address or denom (from the registry's terra2 list and

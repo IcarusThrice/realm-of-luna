@@ -115,10 +115,22 @@ export async function resolveAsset(info) {
   return out;
 }
 
+// An Estima pool has no reserves query. Its config names the two assets, and what the contract
+// holds of each is its reserve. Returned in the shape other pools answer with.
+async function estimaPool(pair) {
+  const { asset0, asset1 } = await smart(pair, { pool_config: {} });
+  const assets = await Promise.all([asset0, asset1].map(async (a) => ({
+    info: infoOf(a),
+    amount: a.cw20 ? (await smart(a.cw20, { balance: { address: pair } })).balance
+      : (await lcdGet(`/cosmos/bank/v1beta1/balances/${pair}/by_denom?denom=${encodeURIComponent(a.native)}`)).balance.amount,
+  })));
+  return { assets, total_share: 0 };
+}
+
 // One pool -> { assets: [{ key, symbol, amount }], supply }. Amounts are in whole tokens;
 // supply is the pool's LP tokens in issue, in the token's smallest unit.
-async function readPool(pair) {
-  const pool = await smart(pair, { pool: {} });
+async function readPool(pair, venue) {
+  const pool = venue === 'Estima' ? await estimaPool(pair) : await smart(pair, { pool: {} });
   const raw = [];
   const assets = await Promise.all(pool.assets.map(async (a, i) => {
     const meta = await resolveAsset(a.info);
@@ -129,8 +141,8 @@ async function readPool(pair) {
 }
 
 // One Astroport pair -> [{ key, symbol, amount }].
-export async function loadPool(pair) {
-  return (await readPool(pair)).assets;
+export async function loadPool(pair, venue) {
+  return (await readPool(pair, venue)).assets;
 }
 
 // Load every pool that has a pair address. Never throws: failures are reported per pool.
@@ -143,7 +155,7 @@ export async function loadLive(pools) {
   const errors = [];
   const missed = [];
   const read = async (p) => {
-    const pool = await readPool(p.pair);
+    const pool = await readPool(p.pair, p.venue);
     live[p.id] = pool.assets;
     raw[p.id] = pool.raw;
     if (pool.supply > 0) supply[p.id] = pool.supply;
@@ -165,7 +177,7 @@ export async function loadLive(pools) {
 // and `fee` is the share of the output the pool keeps. Pools that will not quote are left out.
 export async function loadQuotes(pools, raw) {
   const out = {};
-  await pooled(pools.filter((p) => p.pair && raw[p.id] && raw[p.id].length === 2), 4, async (p) => {
+  await pooled(pools.filter((p) => p.pair && p.venue !== 'Estima' && raw[p.id] && raw[p.id].length === 2), 4, async (p) => {
     const [a, b] = raw[p.id];
     const offer = Math.max(1000, Math.round(a.amount / 10000));
     if (!(a.amount > 0) || !(b.amount > 0) || offer > a.amount / 50) return; // empty, or too small to quote fairly
