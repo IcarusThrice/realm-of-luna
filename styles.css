@@ -280,5 +280,5 @@ section > .acts { margin-top: 12px; }
 .links a { display: flex; flex-direction: column; justify-content: center; min-height: 44px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 2px; text-decoration: none; color: inherit; max-width: 100%; box-sizing: border-box; }
 .links a:hover, .links a:focus-visible { border-color: var(--brass); }
 .links b { font-weight: 500; font-size: 13px; }
-.links span { font-family: var(--data); font-size: 11px; color: var(--dim); overflow-wrap: anywhere; }
+.links span { font-variant-ligatures: none; font-feature-settings: "liga" 0, "clig" 0, "calt" 0; font-family: var(--data); font-size: 11px; color: var(--dim); overflow-wrap: anywhere; }
 .row + .links { margin: 0 0 14px; }
