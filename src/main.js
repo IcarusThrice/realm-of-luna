@@ -5,6 +5,7 @@ import { TOKENS, UNKNOWN_TOKEN, SECTORS, POOLS, ALLIANCE, OUTER } from './realm.
 import { loadLive, loadAlliance, loadStaked, loadTribute, loadEmission, loadTokenFacts, loadQuotes, loadMarket, loadValidators, loadProposals, loadForum, lunaUsd, redeemRates } from './chain.js';
 import { buildSystems, mergeAlliance, stakesFor, gaugeEmission, tokenIndex, gapFlag, priceGaps, formatCountdown, formatAmount, formatMass, pairName } from './model.js';
 import { ZONES, PLACES, PLACE_ORBIT, GRAVES, APPS, EXCHANGES, NFTS, CHECKED, FORUM, buildWorlds, layoutWorlds, splitPools, rankValidators, cleanTopics } from './worlds.js';
+import { linksFor, LINKS_CHECKED } from './links.js';
 import { TOPICS, COPIED } from './forum-copy.js';
 import { createChart } from './scene.js';
 import { logoFor, keysForSymbol } from './logos.js';
@@ -175,6 +176,16 @@ const head = ({ eyebrow, name, logo, about }) => h('div', { class: 'head' },
   about && h('p', { class: 'about' }, about));
 const section = (title, ...kids) => h('section', {}, h('h3', {}, title), ...kids);
 
+// A project's own site and accounts. The full address is shown, so people can check it.
+const linkList = (l, skipSite) => h('div', { class: 'links' }, l.list.slice(skipSite ? 1 : 0).map((x) => link(x.href, h('b', {}, x.kind), h('span', {}, x.text))));
+function linksSection(name) {
+  const l = linksFor(name);
+  return section('Find them', l
+    ? [h('p', { class: 'about small' }, l.name), linkList(l), h('p', { class: 'about small' }, `${l.via ? `Read from the project's site and the ${l.via}` : "Read from the project's own site"} on ${LINKS_CHECKED}. Accounts can be hacked. Real admins never message you first or ask for your seed phrase.`)]
+    : h('p', { class: 'about' }, 'We could not confirm any official site or account, so none is linked. Be careful with anyone who claims to be it.'));
+}
+const socials = (name) => { const l = linksFor(name); return l && l.list.length > 1 && linkList(l, true); };
+
 // One row that opens something: a pool, an app, a topic, a validator.
 function row({ title, right, sub, on, href, mark }) {
   const kids = [h('span', { class: 'r-title' }, title), right != null && h('span', { class: 'r-right' }, right), sub && h('small', {}, sub)];
@@ -293,6 +304,7 @@ function planetPage(id) {
     notices(p.forms.map((x) => x.key)),
     flyButton(id),
     facts,
+    linksSection(p.moon ? 'LUNA' : p.id), // by our own id, so a copycat token never gets a real project's links
     p.forms.length > 1 && section('Versions', h('p', { class: 'about' }, 'Same coin, different token. Check which one a pool or app wants.'), p.forms.map(versionRow)),
     section(p.moon ? 'Biggest pools' : 'Pools', poolList(shown, hidden)),
     priceCheck(p),
@@ -415,12 +427,12 @@ function placePage(id) {
         const pools = systems.filter((s) => s.kind === 'pair' && s.venue === x.venue).sort((a, b) => (b.value || 0) - (a.value || 0));
         const live = pools.filter((s) => s.live);
         return section(x.venue, h('p', { class: 'about' }, `${x.about} ${live.length ? `${count(live.length, 'pool')} on this map, holding ${formatMass(live.reduce((t, s) => t + s.value, 0), unit())}.` : settled ? 'None of its pools could be read just now.' : ''}`),
-          live.slice(0, 5).map(poolRow), x.url && h('div', { class: 'acts' }, link(x.url, `Open ${x.venue}`)));
+          live.slice(0, 5).map(poolRow), x.url && h('div', { class: 'acts' }, link(x.url, `Open ${x.venue}`)), socials(x.venue));
       })];
   }
   const cards = place.id === 'nfts' ? NFTS : APPS;
   return [...top, title(place.id === 'nfts' ? 'Art and collectibles you can own on Terra.' : 'Things you can do with LUNA and friends.'), fly,
-    h('section', {}, cards.map((a) => row({ title: a.name, right: '\u2197', sub: a.about, href: a.url }))),
+    h('section', {}, cards.map((a) => [row({ title: a.name, right: '\u2197', sub: a.about, href: a.url }), socials(a.name)])),
     h('p', { class: 'note' }, `Links were opened and checked on ${CHECKED}. A listing is not a recommendation: apps can fail or be hacked, so only use what you can afford to lose.`)];
 }
 

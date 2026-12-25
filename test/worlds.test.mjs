@@ -77,3 +77,20 @@ test('every grave can be checked, and its pace follows the calendar', async () =
     if (g.until) assert.ok(g.since < g.until);
   }
 });
+
+test('project links are well formed and shown by their real address', async () => {
+  const { LINKS, LINKS_OF, linksFor } = await import('../src/links.js');
+  for (const [id, l] of Object.entries(LINKS)) {
+    assert.match(l.site, /^https:\/\//, id);
+    if (l.x) assert.match(l.x, /^\w{1,15}$/, id);
+    if (l.telegram) assert.match(l.telegram, /^\w{5,32}$/, id);
+    if (l.discord) assert.doesNotMatch(l.discord, /discord\.(gg|com)/, `${id}: invite codes can be taken over`);
+  }
+  for (const [name, id] of Object.entries(LINKS_OF)) {
+    assert.ok(LINKS[id], name);
+    for (const x of linksFor(name).list) assert.ok(x.href.toLowerCase().includes(x.text.replace(/^@/, '').toLowerCase()), x.href);
+  }
+  // Every planet either has links or is known to have none.
+  assert.deepEqual(PLANETS.map((p) => p.name).filter((n) => !linksFor(n)), ['WHALE', 'VKR']);
+  assert.equal(linksFor('constructor'), null);
+});

@@ -274,3 +274,11 @@ section > .acts { margin-top: 12px; }
 .tag { min-height: 26px; padding: 2px 8px 3px; }
 .tag b { font-size: 12px; }
 .landed .tag[aria-pressed="true"] { opacity: 0; }
+
+/* A project's own site and accounts */
+.links { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.links a { display: flex; flex-direction: column; justify-content: center; min-height: 44px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 2px; text-decoration: none; color: inherit; max-width: 100%; box-sizing: border-box; }
+.links a:hover, .links a:focus-visible { border-color: var(--brass); }
+.links b { font-weight: 500; font-size: 13px; }
+.links span { font-family: var(--data); font-size: 11px; color: var(--dim); overflow-wrap: anywhere; }
+.row + .links { margin: 0 0 14px; }
