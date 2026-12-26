@@ -540,6 +540,18 @@ export async function loadProposals() {
   }));
 }
 
+// Dollars traded per Astroport pool in the last 24 hours through this site's own api/volume,
+// as { pool address: dollars }, or null. The address is relative, because the map is also
+// served under deepstateluna.com/realm/, which passes on what is asked for below it.
+export async function loadVolumes() {
+  try {
+    const json = await getJson(new URL('api/volume', location.href).href, 12000);
+    return json.pools && typeof json.pools === 'object' && Object.keys(json.pools).length ? json.pools : null;
+  } catch (err) {
+    return null;
+  }
+}
+
 // The forum's newest topics through this site's own /api/forum, or null if unreachable.
 export async function loadForum() {
   try {

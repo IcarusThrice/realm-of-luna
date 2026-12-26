@@ -282,3 +282,11 @@ section > .acts { margin-top: 12px; }
 .links b { font-weight: 500; font-size: 13px; }
 .links span { font-variant-ligatures: none; font-feature-settings: "liga" 0, "clig" 0, "calt" 0; font-family: var(--data); font-size: 11px; color: var(--dim); overflow-wrap: anywhere; }
 .row + .links { margin: 0 0 14px; }
+
+/* The heat scale beside its switch */
+.scale { display: grid; grid-template-columns: auto auto; column-gap: 10px; min-width: 104px; }
+.scale i { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: linear-gradient(90deg, #73bfff, #35507a 20%, #b3200c 34%, #ff5a10 66%, #ffedae); }
+.scale small { font-family: var(--data); font-size: 10px; color: var(--dim); white-space: nowrap; }
+.scale small:last-child { text-align: right; }
+#heat-box[hidden] { display: none; }
+@media (max-width: 860px) { .scale { min-width: 0; width: 54px; } .scale small { display: none; } }

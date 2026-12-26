@@ -2,9 +2,10 @@
 // All text that comes from the chain or the forum is set as text, never as markup.
 import { ERIS_LIQUIDITY_HUB, ERIS_CONNECTORS, PEGS, USDC_INJ } from './config.js';
 import { TOKENS, UNKNOWN_TOKEN, SECTORS, POOLS, ALLIANCE, OUTER } from './realm.js';
-import { loadLive, loadAlliance, loadStaked, loadTribute, loadEmission, loadTokenFacts, loadQuotes, loadMarket, loadValidators, loadProposals, loadForum, lunaUsd, redeemRates } from './chain.js';
+import { loadLive, loadAlliance, loadStaked, loadTribute, loadEmission, loadTokenFacts, loadQuotes, loadMarket, loadValidators, loadProposals, loadForum, loadVolumes, lunaUsd, redeemRates } from './chain.js';
 import { buildSystems, mergeAlliance, stakesFor, gaugeEmission, tokenIndex, gapFlag, priceGaps, formatCountdown, formatAmount, formatMass, pairName } from './model.js';
 import { ZONES, PLACES, PLACE_ORBIT, GRAVES, APPS, EXCHANGES, NFTS, CHECKED, FORUM, buildWorlds, layoutWorlds, splitPools, rankValidators, cleanTopics } from './worlds.js';
+import { heatOf, heatWord, volumeOf } from './heat.js';
 import { linksFor, LINKS_CHECKED } from './links.js';
 import { TOPICS, COPIED } from './forum-copy.js';
 import { createChart } from './scene.js';
@@ -105,6 +106,10 @@ if (!chart) {
   $('gl').hidden = true;
   $('launch').hidden = true;
 }
+// What Astroport's pools traded in 24 hours: undefined until asked, null when it could not be read.
+let volumes;
+const traded = (p) => volumeOf(p.pools, volumes);
+const usd = (v) => (v >= 1 || v === 0 ? formatMass(v, 'USD') : 'Under $1');
 const visitable = () => planets.length + PLACES.length;
 const showStamps = () => { $('f-stamps').textContent = `${Array.from(stamps).filter((id) => planetById(id) || placeById(id)).length} of ${visitable()}`; };
 
@@ -119,6 +124,7 @@ function drawMap() {
   const places = PLACES.map((p) => ({ ...p, id: 'place:' + p.id, r: p.r || PLACE_ORBIT, place: true }));
   chart.setWorlds([...coins, ...places], built.lanes);
   chart.setSignals(quoted ? gapSignals() : []);
+  chart.setHeat(Object.fromEntries(planets.map((p) => [p.id, heatOf(traded(p))])));
 }
 const unit = () => (systems.find((s) => s.live) || { unit: 'USD' }).unit;
 
@@ -241,6 +247,15 @@ function gravePage(id) {
 const formatDay = (at) => new Date(at).toLocaleDateString('en-US', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
 const keyOf = (symbol) => keysForSymbol(symbol)[0];
 
+// The planets that traded most today.
+function hotSection() {
+  if (!volumes) return null;
+  const list = planets.map((p) => ({ p, v: traded(p) })).filter((x) => x.v != null).sort((a, b) => b.v - a.v);
+  if (!list.length) return null;
+  return section('Hottest today',
+    list.slice(0, 5).map(({ p, v }) => row({ title: p.name, right: usd(v), sub: heatWord(v), on: () => open(p.id) })),
+    h('p', { class: 'about small' }, `Dollars traded in the last 24 hours on Astroport, by its own count: ${usd(Object.values(volumes).reduce((a, b) => a + b, 0))} in all. One swap counts for both coins, so the planets add up to more.`));
+}
 function homePage() {
   const chip = (id, name, logo) => h('button', { type: 'button', class: stamps.has(id) ? 'stamped' : null, title: stamps.has(id) ? 'You have landed here' : null, on: () => open(id) }, logo && h('img', { src: logo, alt: '' }), name);
   const luna = lunaToken();
@@ -253,6 +268,7 @@ function homePage() {
     section('Out there', row({ title: 'The Kraken', right: tamed ? 'Won over' : 'Not met', sub: tamed ? 'It flies with you when you come near' : 'Lives in the dust belt. Bring your shields', on: () => open('kraken') }),
       row({ title: 'Hypnos, the Graveyard', right: `${asleep().length} asleep`, sub: 'Past the dust belt. Where closed protocols rest', on: () => open('place:hypnos') }),
       signals.length ? [h('p', { class: 'about small' }, 'Signals you picked up. Each is a pool whose price is out of line with the others:'), signals.map(signalRow)] : h('p', { class: 'about small' }, 'Green gems on the lanes mark pools whose price is out of line. Fly through one to read it.')),
+    hotSection(),
     closing.length > 0 && section('Closing down', closing, h('button', { type: 'button', class: 'crumb', on: () => open('place:hypnos') }, 'See them in Hypnos \u2192')),
     section('Coins', h('div', { class: 'list' },
       h('div', { class: 'chips' }, chip('luna', 'LUNA', logoFor('uluna', 'LUNA'))),
@@ -269,6 +285,7 @@ function homePage() {
       ['Planet', 'One coin, with every version of it inside. USDC reached Terra by three bridges, but it is one planet.'],
       ['Pools', 'Every pool holding $50 or more on the seven exchanges we have found on Terra, plus everything in the Alliance. Last checked against the chain on ' + CHECKED + '.'],
       ['The Moon', "LUNA, Terra's own coin."],
+      ['Fire and frost', 'How much a coin traded in the last 24 hours. Frost is under about $50, fire grows from there, and $10,000 or more burns brightest. No fire and no frost means nobody publishes its volume. Only Astroport does.'],
       ['Lane', 'The pools that trade two coins against each other. Thicker means more money.'],
       ['Ringed planet', 'A place, not a coin: the forum, validators, exchanges, apps and NFTs.'],
       ['Hollow planet', 'Not read from the chain yet, or it could not be.'],
@@ -286,7 +303,8 @@ function planetPage(id) {
   const { shown, hidden } = splitPools(p.pools);
   const facts = h('dl', { class: 'stats' },
     stat('Price', priced ? (p.forms.length > 1 ? `For ${f.symbol}, from pools on Terra` : 'From pools on Terra') : null, priced ? money(t.price, t.unit) : settled ? 'No price' : '\u2026'),
-    stat('In pools', `Across ${count(p.pools.filter((s) => s.kind !== 'single').length, 'pool')} on this map`, p.live ? formatMass(p.value, unit()) : settled ? 'Not read' : '\u2026'));
+    stat('In pools', `Across ${count(p.pools.filter((s) => s.kind !== 'single').length, 'pool')} on this map`, p.live ? formatMass(p.value, unit()) : settled ? 'Not read' : '\u2026'),
+    stat('Traded in 24 hours', traded(p) == null ? 'Only Astroport publishes this' : `${heatWord(traded(p))}. Counts its Astroport pools`, traded(p) != null ? usd(traded(p)) : volumes === undefined ? '\u2026' : 'Not known'));
   if (t && t.redeem && t.price != null) facts.append(stat('Redeems for', `${t.redeem.of === 'uluna' ? t.redeem.rate.toFixed(3) + ' LUNA' : 'What it is backed by'}, by its own contract, after an unstaking wait of about three weeks`, money(t.redeem.price, t.unit)));
   if (f && f.key && p.forms.length === 1) {
     const supply = stat('On Terra', f.key.startsWith('ibc/') ? 'Brought here from another chain' : 'All that exists', '\u2026');
@@ -370,6 +388,7 @@ function poolPage(id) {
     notices(s.keys || []),
     h('dl', { class: 'stats' },
       stat(single ? 'Staked' : 'In the pool', held, s.live ? formatMass(s.value, s.unit) : s.amounts ? 'No price' : settled ? 'Not read' : '\u2026'),
+      !single && volumes && s.pair in volumes && stat('Traded in 24 hours', 'As Astroport reports it', usd(volumes[s.pair])),
       s.quote && stat('Trading fee', 'Taken from each swap', percent(s.quote.fee)),
       inside && !single && stat('Staked in the Alliance', 'The part of the pool that can earn LUNA rewards', s.stakedShare != null ? `${percent(s.stakedShare)}${s.staked != null ? ` (${formatMass(s.staked, s.unit)})` : ''}` : 'Not read'),
       inside && stat('Votes', voted ? `Share of the ${SECTORS[s.sector].gauge} group's votes this week` : 'The Alliance contract shows no votes for this week', voteText),
@@ -464,6 +483,7 @@ $('zin').addEventListener('click', () => chart && chart.zoom(0.85));
 $('zout').addEventListener('click', () => chart && chart.zoom(1.18));
 $('reset').addEventListener('click', goHome);
 $('lanes').addEventListener('change', (e) => chart && chart.setLanes(e.target.checked));
+$('heat').addEventListener('change', (e) => chart && chart.showHeat(e.target.checked));
 $('launch').addEventListener('click', () => board());
 $('f-exit').addEventListener('click', leaveShip);
 $('f-sound').setAttribute('aria-pressed', sound ? 'true' : 'false');
@@ -479,6 +499,7 @@ refresh(buildSystems(POOLS));
 loadValidators().then((v) => { validators = rankValidators(v); }, () => { validators = 'failed'; }).then(() => refresh());
 loadTokenFacts('uluna').then((x) => { bonded = x.bonded || 0; readouts(); });
 loadProposals().then((p) => { proposals = p; }, () => { proposals = 'failed'; }).then(() => refresh());
+loadVolumes().then((v) => { volumes = v; $('heat-box').hidden = !v; refresh(systems); });
 loadForum().then((t) => { topicsLive = !!t; topics = cleanTopics(t || TOPICS); refresh(); });
 
 (async () => {

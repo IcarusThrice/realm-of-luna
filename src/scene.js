@@ -5,6 +5,7 @@ import { PLACE_ORBIT } from './worlds.js';
 import { createFlight } from './flight.js';
 import { createKraken } from './kraken.js';
 import { createHypnos } from './hypnos.js';
+import { makeHeat } from './heat.js';
 import { paintSky, makeStars, paintMoon, makeAtmosphere, glowTexture, makeBelt } from './space.js';
 
 const BRASS = '#d0aa5c';
@@ -299,6 +300,21 @@ export function createChart({ stage, canvas, tags, sectors, yard, onPick, flight
     return surfaces.get(id);
   };
 
+  // Heat: fire round the planets that trade most today, frost round the ones that do not.
+  const flameFor = makeHeat(THREE);
+  let heats = {}, heatOn = true, flames = [];
+  function drawHeat() {
+    for (const f of flames) { scene.remove(f); f.material.dispose(); }
+    flames = [];
+    for (const w of worlds) {
+      if (w.place || w.creature || w.grave || w.ghost || heats[w.id] == null) continue;
+      const f = flameFor(w.pos, w.radius, heats[w.id]);
+      f.visible = heatOn;
+      scene.add(f);
+      flames.push(f);
+    }
+  }
+
   function clear() {
     if (group) {
       group.traverse((o) => {
@@ -391,6 +407,7 @@ export function createChart({ stage, canvas, tags, sectors, yard, onPick, flight
       tagEls[w.id] = tag;
       w.anchor = w.pos.clone().setY(w.pos.y - w.radius - 0.25);
     }
+    drawHeat();
     setSelected(selected);
     if (flying) { flying.setWorlds(worlds, lanes); flying.setSignals(signals); }
   }
@@ -551,6 +568,7 @@ export function createChart({ stage, canvas, tags, sectors, yard, onPick, flight
     }
     kraken.update(dt, still);
     hypnos.update(dt, still, camera, selected);
+    if (heatOn) for (const f of flames) { f.quaternion.copy(camera.quaternion); f.material.uniforms.uTime.value = still ? 3 : clock; }
     // Near Hypnos the light turns cold and the sky dims.
     gloom += ((camera.position.distanceTo(hypnos.centre) < 17 ? 1 : 0) - gloom) * (1 - Math.exp(-1.2 * dt));
     sun.intensity = 0.8 - 0.62 * gloom; ambient.intensity = 0.34 - 0.1 * gloom;
@@ -632,6 +650,9 @@ export function createChart({ stage, canvas, tags, sectors, yard, onPick, flight
   return {
     setWorlds,
     setSelected,
+    // { planet id: 0 to 1 }; a planet left out has no known volume and wears nothing.
+    setHeat(next) { heats = next; drawHeat(); },
+    showHeat(on) { heatOn = on; for (const f of flames) f.visible = on; },
     setLanes(on) { lanesOn = on; for (const l of lanes) l.mesh.visible = on; },
     zoom,
     home,
